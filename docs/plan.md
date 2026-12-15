@@ -45,14 +45,18 @@ Estructura del repo:
 
 ```
 backend/src/main/java/dev/perecollet/agentoffice/
-  domain/            modelo, reglas y puertos; sin Spring
-  application/       casos de uso: RecordEvent, GetOfficeSnapshot, StreamOffice, ComputeMetrics, ManageApiKeys
+  domain/            solo JDK: sin Spring, JPA ni Lombok
+    model/           modelo y reglas
+    port/            puertos de salida (interfaces)
+  application/       casos de uso: GetAppVersion, RecordEvent, GetOfficeSnapshot, StreamOffice, ComputeMetrics, ManageApiKeys
   infrastructure/
     in/web/          ingest, snapshot, SSE, API de métricas y de API keys
     in/security/     OAuth2 con GitHub, filtro de API key
+    out/build/       versión de la app (build-info de Maven)
     out/persistence/ JPA + Flyway
     out/sse/         registro de conexiones SSE
     scheduling/      retención y agregación de métricas
+    config/          configuración de Spring
 frontend/            Svelte + Vite; el build va a backend/.../static
 hooks/               script del hook y snippet de settings.json
 docs/adr/            decisiones de arquitectura
