@@ -22,7 +22,7 @@ agent-office es un panel web que muestra en directo lo que hace Claude Code, com
 | Métricas | Tokens y coste estimado, tiempo esperándote, fallos de herramientas, uso de subagentes, pico de contexto y compactaciones |
 | Seguridad | Login con GitHub OAuth2 + lista de usuarios permitidos; API key por usuario para los hooks (guardada como hash, revocable); datos separados por usuario desde el primer día |
 | Acceso | LAN/WireGuard en `office.perecollet.dev`; abrir a público más adelante solo añadiendo Cloudflare Tunnel |
-| CI/CD | GitHub Actions construye y publica en GHCR; Watchtower actualiza solo este contenedor |
+| CI/CD | `main` protegida: solo por PR y con la CI en verde. GitHub Actions construye y publica en GHCR; Watchtower actualiza solo este contenedor |
 | Observabilidad | Actuator + `/actuator/prometheus` en red interna para Prometheus/Grafana |
 | Tests en PR | Unitarios de dominio (JUnit/Mockito), integración con Testcontainers, ArchUnit |
 
@@ -137,7 +137,7 @@ Demo: `./mvnw spring-boot:run` arranca la app y levanta Postgres solo (el conten
 | 0.2 | Hexagonal package layout + ArchUnit rules | backend |
 | 0.3 | Postgres via Docker Compose, Flyway baseline, Testcontainers base test | backend |
 | 0.4 | Reference use case through all layers (`GET /api/version`) | backend |
-| 0.5 | GitHub Actions CI: `mvn verify` + frontend build | infra |
+| 0.5 | GitHub Actions CI: `mvn verify` + frontend type check and build; protect `main` | infra |
 | 0.6 | `CLAUDE.md`, first ADRs, issue template, labels, Project board | docs |
 | 0.7 | Skills `implement-issue` and `write-tests`; `issue-worker` agent definition | docs |
 
