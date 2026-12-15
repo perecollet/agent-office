@@ -119,7 +119,7 @@ Convenciones del repo:
 
 - **Skills** en `.claude/skills/`: `implement-issue` (los 7 pasos completos) y `write-tests` (solo tests en rojo, para las issues que implementas tú).
 - **Plantilla de issue**: contexto, criterios de aceptación, tests esperados, archivos afectados, dependencias, fuera de alcance.
-- **Etiquetas**: `ready`, `blocked`, `tests-only`, `backend`, `frontend`, `infra`, `hito-N`.
+- **Etiquetas**: `ready`, `blocked`, `tests-only`, `backend`, `frontend`, `infra`, `hooks`, `docs`. El hito va en el milestone, no en una etiqueta.
 - **Ramas y PR**: `feat/<n>-slug`, commits convencionales en inglés, un PR por issue de menos de \~400 líneas, `Closes #n`.
 - **Seguimiento**: GitHub Milestones por hito y un tablero de GitHub Projects (Todo / In progress / Review / Done).
 
