@@ -44,14 +44,12 @@ class ArchitectureTest {
 	@ArchTest
 	static final ArchRule inbound_adapters_do_not_depend_on_outbound_adapters = noClasses()
 		.that().resideInAPackage(INBOUND)
-		.should().dependOnClassesThat().resideInAPackage(OUTBOUND)
-		.allowEmptyShould(true); // TODO(0.4): remove once this package has classes
+		.should().dependOnClassesThat().resideInAPackage(OUTBOUND);
 
 	@ArchTest
 	static final ArchRule outbound_adapters_do_not_depend_on_inbound_adapters = noClasses()
 		.that().resideInAPackage(OUTBOUND)
-		.should().dependOnClassesThat().resideInAPackage(INBOUND)
-		.allowEmptyShould(true); // TODO(0.4): remove once this package has classes
+		.should().dependOnClassesThat().resideInAPackage(INBOUND);
 
 	@ArchTest
 	static final ArchRule jpa_entities_live_only_in_persistence = noClasses()
