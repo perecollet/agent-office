@@ -125,7 +125,7 @@ Siete hitos, del 0 al 6. Cada uno termina con una demo concreta y se cierra con 
 
 ### Hito 0 — Base (diriges tú)
 
-Demo: `docker compose up` arranca la app y Postgres, la CI está en verde y hay un caso de uso de ejemplo que recorre todas las capas.
+Demo: `./mvnw spring-boot:run` arranca la app y levanta Postgres solo (el contenedor de la app llega en el 1.6), la CI está en verde y hay un caso de uso de ejemplo que recorre todas las capas.
 
 | # | Issue | Capa |
 | --- | --- | --- |
