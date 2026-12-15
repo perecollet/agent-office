@@ -1,0 +1,2 @@
+-- Empty baseline: it marks where the schema history starts.
+-- Tables arrive with the features that need them, each in its own migration.
