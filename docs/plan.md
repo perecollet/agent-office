@@ -88,36 +88,45 @@ docs/adr/            decisiones de arquitectura
 
 ## Flujo de trabajo con Claude Code
 
-Se trabaja por hitos verticales: cada hito acaba con algo funcionando de punta a punta y desplegado. La autonomía de los agentes sube por etapas, a medida que el repo y los skills demuestran que funcionan.
+Se trabaja por hitos verticales: cada hito acaba con algo funcionando de punta a punta y desplegado. La autonomía de los agentes sube por etapas, a medida que el repo y el flujo de `/feature` demuestran que funcionan.
 
 | Etapa | Hitos | Cómo se trabaja |
 | --- | --- | --- |
 | Base | Hito 0 | Diriges tú, en una sesión interactiva. Se fijan los patrones que todo lo demás copiará |
-| Supervisada | Hitos 1–2 | `/implement-issue <n>` en una sesión nueva por issue, mirando. Se pulen el skill y `CLAUDE.md` con lo que falle |
-| Autónoma | Hito 3 en adelante | El orquestador coge issues listas y lanza un issue-worker por issue, con `/loop` mientras trabajas |
+| Supervisada | Hitos 1–2 | `/feature <n>` en una sesión nueva por issue, mirando. Se pulen el comando y `CLAUDE.md` con lo que falle |
+| Autónoma | Hito 3 en adelante | El orquestador coge issues listas y lanza un implementer por issue, con `/loop` mientras trabajas |
 
-Cadena del modo autónomo (el orquestador la dirige, porque un subagente no puede lanzar otros subagentes):
+Cadena del modo autónomo (la dirige el orquestador, para que quien revisa no dependa de quien implementa):
 
 1. El orquestador coge la siguiente issue con etiqueta `ready` del hito activo.
-2. Lanza un **issue-worker** con contexto nuevo. Sigue el skill `implement-issue` (o `write-tests` si la issue es `tests-only`): rama, tests, implementación y `mvn verify`.
-3. Si el worker tiene una duda, no decide: comenta en la issue, la marca `blocked` y vuelve.
-4. El orquestador lanza **code-reviewer** sobre el diff. Si hay correcciones, lanza un worker nuevo con ellas; máximo dos vueltas, después `blocked`.
+2. Lanza un **implementer** con contexto nuevo. Sigue los pasos de `/feature` hasta dejar la rama verificada y con commit, sin abrir el PR. Si la issue es `tests-only`, para con los tests en rojo y la implementas tú.
+3. Si el implementer tiene una duda, no decide: comenta en la issue, la marca `blocked` y vuelve.
+4. El orquestador lanza **reviewer** sobre el diff de la rama. Si hay correcciones, se las devuelve al mismo implementer; máximo dos vueltas, después `blocked`.
 5. Abre el PR enlazado a la issue y tú lo revisas.
-6. Si la CI falla, lanza **debugger**.
+6. Si la CI falla, se lo devuelve al mismo implementer con el error.
 
 | Agente | Cuándo actúa | Modelo |
 | --- | --- | --- |
 | Orquestador (sesión principal) | Planifica y encadena el flujo | Opus |
 | ticket-generator | Redacta las issues de cada hito a partir de este plan; tú las revisas y les pones `ready` | Sonnet |
-| issue-worker (nuevo) | Implementa una issue en contexto nuevo | Sonnet |
-| code-reviewer | Revisa cada PR | Sonnet |
-| architecture-guardian | Una vez al cerrar cada hito; ArchUnit vigila la hexagonal en cada PR | Opus |
-| test-runner | En las sesiones supervisadas; en modo autónomo el worker ejecuta `mvn verify` él mismo | Haiku |
-| debugger | Cuando falla la CI o un test sin causa clara | Sonnet |
+| implementer (se crea al empezar el hito 3) | Implementa una issue en contexto nuevo | Sonnet |
+| reviewer | Revisa cada PR, y el hito completo al cerrarlo; ArchUnit vigila la hexagonal en cada PR | Sonnet; Opus al cerrar hito |
+| test-runner | En las sesiones supervisadas; en modo autónomo el implementer ejecuta `mvn verify` él mismo | Haiku |
+
+El comando `/feature` y los agentes son globales (`~/.claude/`) y genéricos: definen cómo se trabaja. Las reglas, la tecnología y el flujo de issues de este proyecto están en `CLAUDE.md`, que leen al empezar.
+
+Los 7 pasos de `/feature <n>`:
+
+1. **Comprobar**: la issue tiene `ready`, no está `blocked`, sus dependencias están cerradas y los criterios son claros.
+2. **Empezar**: rama desde `main` actualizada y tarjeta a "In progress".
+3. **Planificar**: qué test cubre cada criterio y qué archivos se tocan. Espera tu ok.
+4. **Tests en rojo**: fallan por el motivo esperado. Si la issue es `tests-only`, para aquí y la implementas tú.
+5. **Implementar**: lo mínimo para ponerlos en verde.
+6. **Verificar**: todos los tests y checks, los criterios uno a uno y el tamaño del diff.
+7. **Entregar**: commit, reviewer (máximo dos vueltas) y PR con `Closes #n`. Pregunta antes de subir la rama y abrir el PR.
 
 Convenciones del repo:
 
-- **Skills** en `.claude/skills/`: `implement-issue` (los 7 pasos completos) y `write-tests` (solo tests en rojo, para las issues que implementas tú).
 - **Plantilla de issue**: contexto, criterios de aceptación, tests esperados, archivos afectados, dependencias, fuera de alcance.
 - **Etiquetas**: `ready`, `blocked`, `tests-only`, `backend`, `frontend`, `infra`, `hooks`, `docs`. El hito va en el milestone, no en una etiqueta.
 - **Ramas y PR**: `feat/<n>-slug`, commits convencionales en inglés, un PR por issue de menos de \~400 líneas, `Closes #n`.
@@ -139,7 +148,7 @@ Demo: `./mvnw spring-boot:run` arranca la app y levanta Postgres solo (el conten
 | 0.4 | Reference use case through all layers (`GET /api/version`) | backend |
 | 0.5 | GitHub Actions CI: `mvn verify` + frontend type check and build; protect `main` | infra |
 | 0.6 | `CLAUDE.md`, first ADRs, issue template, labels, Project board | docs |
-| 0.7 | Skills `implement-issue` and `write-tests`; `issue-worker` agent definition | docs |
+| 0.7 | Generic global `/feature` command and agents; issue workflow in `CLAUDE.md` | docs |
 
 ### Hito 1 — Esqueleto vertical (supervisado)
 
@@ -172,6 +181,7 @@ Demo: el JSON de la oficina cambia en vivo; ves quién está en cada sala y qué
 
 | # | Issue | Capa | Modo |
 | --- | --- | --- | --- |
+| 3.0 | Global `implementer` agent that follows the `/feature` steps | docs | normal |
 | 3.1 | `OfficeState` domain model and agent state machine | backend | tests-only |
 | 3.2 | Per-session projection and `office-updated` SSE events | backend | normal |
 | 3.3 | Configured agents read by the hook on `SessionStart` | hooks | normal |
@@ -211,7 +221,7 @@ Demo: repo público listo para portfolio y despliegue automático funcionando.
 | 6.1 | Watchtower auto-update for this container only | infra | normal |
 | 6.2 | Actuator + Prometheus scrape + Grafana dashboard | infra | normal |
 | 6.3 | README with screenshots and GIF, self-hosting guide | docs | normal |
-| 6.4 | Final architecture-guardian review and hardening | backend | normal |
+| 6.4 | Final architecture review and hardening | backend | normal |
 
 ## Riesgos y puntos a validar
 
@@ -224,7 +234,7 @@ El mayor riesgo es el formato real de los hooks: por eso el hito 1 captura paylo
 | Los tokens no vienen en los hooks | El hook los lee del transcript local; el coste se marca como estimado | Hito 5 |
 | Remote Control desde el móvil | Confirmar que los hooks se disparan igual en el portátil | Hito 1 |
 | Portátil fuera de casa sin WireGuard: eventos perdidos | v1 lo asume; v2 puede guardar eventos en local y reenviarlos | Hito 1 (documentar) |
-| Consumo del plan Pro en modo autónomo | Workers y reviewer con Sonnet, guardian solo por hito, `/loop` solo mientras trabajas | Hito 3 |
+| Consumo del plan Pro en modo autónomo | Implementer y reviewer con Sonnet, revisión con Opus solo al cerrar cada hito, `/loop` solo mientras trabajas | Hito 3 |
 | El front isométrico se come el proyecto | Asientos y pasillos fijos, 2 direcciones, sin motor de juego; el estado se calcula en el backend | Hito 4 |
 | Datos sensibles en comandos (secretos en un `Bash`) | Recorte a \~200 caracteres y filtro de patrones de secretos en el hook | Hito 1 |
 
