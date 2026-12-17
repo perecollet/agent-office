@@ -1,0 +1,20 @@
+# Test-only changes on top of deploy/compose.yaml: the image under test, a proxy network of its own
+# (never the real proxy-nw, where an `agent-office` alias would receive production traffic) and a Caddy.
+services:
+  agent-office:
+    image: ${TEST_IMAGE:?set by run.sh}
+    pull_policy: never
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - 127.0.0.1::443
+    volumes:
+      - ${TEST_CADDYFILE:?set by run.sh}:/etc/caddy/Caddyfile:ro
+    networks:
+      proxy-nw:
+        aliases:
+          - office.perecollet.dev
+
+networks:
+  proxy-nw: !override
+    name: agent-office-test-proxy
