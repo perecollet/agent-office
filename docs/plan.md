@@ -93,7 +93,7 @@ Se trabaja por hitos verticales: cada hito acaba con algo funcionando de punta a
 | Etapa | Hitos | Cómo se trabaja |
 | --- | --- | --- |
 | Base | Hito 0 | Diriges tú, en una sesión interactiva. Se fijan los patrones que todo lo demás copiará |
-| Supervisada | Hitos 1–2 | `/feature <n>` en una sesión nueva por issue, mirando. Se pulen el comando y `CLAUDE.md` con lo que falle |
+| Supervisada | Hitos 1–2 | `/feature <n>` en una sesión nueva por issue, mirando. Las issues sencillas las implementa el implementer; las delicadas, la sesión principal. Se pulen el comando y `CLAUDE.md` con lo que falle |
 | Autónoma | Hito 3 en adelante | El orquestador coge issues listas y lanza un implementer por issue, con `/loop` mientras trabajas |
 
 Cadena del modo autónomo (la dirige el orquestador, para que quien revisa no dependa de quien implementa):
@@ -109,7 +109,7 @@ Cadena del modo autónomo (la dirige el orquestador, para que quien revisa no de
 | --- | --- | --- |
 | Orquestador (sesión principal) | Planifica y encadena el flujo | Opus |
 | ticket-generator | Redacta las issues de cada hito a partir de este plan; tú las revisas y les pones `ready` | Sonnet |
-| implementer (se crea al empezar el hito 3) | Implementa una issue en contexto nuevo | Sonnet |
+| implementer | Implementa en contexto nuevo una issue con el plan aprobado. En las sesiones supervisadas, solo las sencillas | Sonnet |
 | reviewer | Revisa cada PR, y el hito completo al cerrarlo; ArchUnit vigila la hexagonal en cada PR | Sonnet; Opus al cerrar hito |
 | test-runner | En las sesiones supervisadas; en modo autónomo el implementer ejecuta `mvn verify` él mismo | Haiku |
 
@@ -119,11 +119,11 @@ Los 7 pasos de `/feature <n>`:
 
 1. **Comprobar**: la issue tiene `ready`, no está `blocked`, sus dependencias están cerradas y los criterios son claros.
 2. **Empezar**: rama desde `main` actualizada y tarjeta a "In progress".
-3. **Planificar**: qué test cubre cada criterio y qué archivos se tocan. Espera tu ok.
+3. **Planificar**: qué test cubre cada criterio, qué archivos se tocan y quién implementa: el implementer, o la sesión principal si hay concurrencia, seguridad o migraciones delicadas. Espera tu ok.
 4. **Tests en rojo**: fallan por el motivo esperado. Si la issue es `tests-only`, para aquí y la implementas tú.
 5. **Implementar**: lo mínimo para ponerlos en verde.
 6. **Verificar**: todos los tests y checks, los criterios uno a uno y el tamaño del diff.
-7. **Entregar**: commit, reviewer (máximo dos vueltas) y PR con `Closes #n`. Pregunta antes de subir la rama y abrir el PR.
+7. **Entregar**: commit, reviewer (máximo dos vueltas) y PR con `Closes #n`, sin preguntar antes: lo revisas en el PR. El merge siempre es tuyo.
 
 Convenciones del repo:
 
@@ -162,6 +162,7 @@ Demo: usas Claude Code en el portátil y ves la lista de eventos en vivo en `off
 | 1.4 | SSE stream per session + snapshot endpoint, `Last-Event-ID` resume | backend | normal |
 | 1.5 | Minimal Svelte page: live event list | frontend | normal |
 | 1.6 | Dockerfile, publish to GHCR, deploy on the NucBox behind Caddy (LAN) | infra | normal |
+| 1.7 | Global `implementer` agent for simple issues in `/feature` | docs | normal |
 
 ### Hito 2 — Seguridad y multiusuario (supervisado)
 
@@ -181,7 +182,6 @@ Demo: el JSON de la oficina cambia en vivo; ves quién está en cada sala y qué
 
 | # | Issue | Capa | Modo |
 | --- | --- | --- | --- |
-| 3.0 | Global `implementer` agent that follows the `/feature` steps | docs | normal |
 | 3.1 | `OfficeState` domain model and agent state machine | backend | tests-only |
 | 3.2 | Per-session projection and `office-updated` SSE events | backend | normal |
 | 3.3 | Configured agents read by the hook on `SessionStart` | hooks | normal |
@@ -235,7 +235,7 @@ El mayor riesgo es el formato real de los hooks: por eso el hito 1 captura paylo
 | Remote Control desde el móvil | Los hooks se disparan en una sesión de Remote Control. Falta confirmarlo desde el móvil y para SessionStart, SessionEnd, Notification y PreCompact | Hito 1 (parcial) |
 | `claude -p` puede terminar antes de enviar su último `Stop` | El estado no puede depender solo de `Stop`: SessionEnd también cierra el turno | Hito 3 |
 | Portátil fuera de casa sin WireGuard: eventos perdidos | v1 lo asume; v2 puede guardar eventos en local y reenviarlos | Hito 1 (documentar) |
-| Consumo del plan Pro en modo autónomo | Implementer y reviewer con Sonnet, revisión con Opus solo al cerrar cada hito, `/loop` solo mientras trabajas | Hito 3 |
+| Consumo del plan Pro | Implementer y reviewer con Sonnet, revisión con Opus solo al cerrar cada hito, `/loop` solo mientras trabajas | Hito 1 (primera prueba con la 1.5) |
 | El front isométrico se come el proyecto | Asientos y pasillos fijos, 2 direcciones, sin motor de juego; el estado se calcula en el backend | Hito 4 |
 | Datos sensibles en comandos (secretos en un `Bash`) | Recorte a \~200 caracteres y filtro de patrones de secretos en el hook | Hito 1 |
 
