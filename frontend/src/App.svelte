@@ -1,89 +1,96 @@
-<script>
-  import svelteLogo from './assets/svelte.svg'
-  import viteLogo from './assets/vite.svg'
-  import heroImg from './assets/hero.png'
-  import Counter from './lib/Counter.svelte'
+<script lang="ts">
+  import { fetchSessions, type Session, type SessionEvent } from './lib/api'
+  import EventList from './lib/EventList.svelte'
+  import { watchSession, type ConnectionStatus } from './lib/sessionEvents'
+
+  const REFRESH_MS = 10_000
+
+  let sessions = $state.raw<Session[]>([])
+  let sessionsLoaded = $state(false)
+  let sessionsFailed = $state(false)
+  let selectedId = $state<string | null>(null)
+  let events = $state.raw<SessionEvent[]>([])
+  let status = $state<ConnectionStatus>('loading')
+
+  const startFormat = new Intl.DateTimeFormat('en-GB', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+  })
+
+  const disconnected = $derived(sessionsFailed || status === 'disconnected')
+
+  function label(session: Session): string {
+    const ended = session.state === 'ENDED' ? ' (ended)' : ''
+    return `${session.project} - ${startFormat.format(Date.parse(session.started_at))}${ended}`
+  }
+
+  // The next request is scheduled when the previous one finishes, so none overlap.
+  $effect(() => {
+    const abort = new AbortController()
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function refresh() {
+      try {
+        sessions = await fetchSessions(abort.signal)
+        sessionsLoaded = true
+        sessionsFailed = false
+        // Only the first load picks a session; later ones must not change what is being viewed.
+        if (selectedId === null && sessions.length > 0) selectedId = sessions[0].id
+      } catch {
+        if (abort.signal.aborted) return
+        sessionsFailed = true
+      }
+      timer = setTimeout(refresh, REFRESH_MS)
+    }
+
+    void refresh()
+    return () => {
+      abort.abort()
+      clearTimeout(timer)
+    }
+  })
+
+  // Depends only on selectedId, so refreshing the sessions does not reopen the stream.
+  $effect(() => {
+    const id = selectedId
+    if (id === null) return
+    const stop = watchSession(id, {
+      onEvents: (batch) => (events = [...events, ...batch]),
+      onStatus: (next) => (status = next),
+    })
+    return () => {
+      stop()
+      events = []
+    }
+  })
 </script>
 
-<section id="center">
-  <div class="hero">
-    <img src={heroImg} class="base" width="170" height="179" alt="" />
-    <img src={svelteLogo} class="framework" alt="Svelte logo" />
-    <img src={viteLogo} class="vite" alt="Vite logo" />
-  </div>
-  <div>
-    <h1>Get started</h1>
-    <p>Edit <code>src/App.svelte</code> and save to test <code>HMR</code></p>
-  </div>
-  <Counter />
-</section>
+<main>
+  <h1>agent-office</h1>
 
-<div class="ticks"></div>
+  {#if sessions.length > 0}
+    <label>
+      Session
+      <select bind:value={selectedId}>
+        {#each sessions as session (session.id)}
+          <option value={session.id}>{label(session)}</option>
+        {/each}
+      </select>
+    </label>
+  {/if}
 
-<section id="next-steps">
-  <div id="docs">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#documentation-icon"></use>
-    </svg>
-    <h2>Documentation</h2>
-    <p>Your questions, answered</p>
-    <ul>
-      <li>
-        <a href="https://vite.dev/" target="_blank" rel="noreferrer">
-          <img class="logo" src={viteLogo} alt="" />
-          Explore Vite
-        </a>
-      </li>
-      <li>
-        <a href="https://svelte.dev/" target="_blank" rel="noreferrer">
-          <img class="button-icon" src={svelteLogo} alt="" />
-          Learn more
-        </a>
-      </li>
-    </ul>
-  </div>
-  <div id="social">
-    <svg class="icon" role="presentation" aria-hidden="true">
-      <use href="/icons.svg#social-icon"></use>
-    </svg>
-    <h2>Connect with us</h2>
-    <p>Join the Vite community</p>
-    <ul>
-      <li>
-        <a href="https://github.com/vitejs/vite" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#github-icon"></use>
-          </svg>
-          GitHub
-        </a>
-      </li>
-      <li>
-        <a href="https://chat.vite.dev/" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#discord-icon"></use>
-          </svg>
-          Discord
-        </a>
-      </li>
-      <li>
-        <a href="https://x.com/vite_js" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#x-icon"></use>
-          </svg>
-          X.com
-        </a>
-      </li>
-      <li>
-        <a href="https://bsky.app/profile/vite.dev" target="_blank" rel="noreferrer">
-          <svg class="button-icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#bluesky-icon"></use>
-          </svg>
-          Bluesky
-        </a>
-      </li>
-    </ul>
-  </div>
-</section>
+  {#if disconnected}
+    <p class="notice" role="status">Disconnected. Trying to reconnect...</p>
+  {:else if !sessionsLoaded}
+    <p role="status">Loading...</p>
+  {:else if sessions.length === 0}
+    <p role="status">No sessions yet</p>
+  {:else if status === 'loading'}
+    <p role="status">Loading events...</p>
+  {/if}
 
-<div class="ticks"></div>
-<section id="spacer"></section>
+  {#if selectedId !== null}
+    <EventList {events} />
+  {/if}
+</main>
