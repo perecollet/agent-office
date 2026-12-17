@@ -5,6 +5,8 @@ Web panel that shows live what Claude Code is doing, drawn as an isometric pixel
 - `docs/plan.md` (in Spanish) is the source of truth for scope, domain model and milestones.
 - `docs/adr/` explains why the main technical decisions were made.
 
+Read only what the task needs: the part of the plan about your issue's milestone, and the ADRs that affect the code you touch.
+
 Code, commits, issues, pull requests and UI text are in English.
 
 ## Commands
@@ -64,9 +66,24 @@ Flyway owns the schema and Hibernate only validates it. Never edit a migration t
 - `main` only accepts pull requests with the `backend` and `frontend` checks passing.
 - If the result differs from `docs/plan.md`, update the plan in a separate `docs/` branch.
 
+Issue labels:
+
+- Start an issue only if it has `ready`, does not have `blocked`, and every issue under its "Dependencies" is closed. Only Pere adds `ready`.
+- `tests-only`: write the failing tests, commit them and stop. Pere implements on the same branch, and the pull request is opened once the tests pass.
+- To block an issue, comment the question on it and replace `ready` with `blocked`.
+
+When you start an issue, move its card to "In progress". "Review" and "Done" are automatic.
+
+```bash
+item=$(gh project item-add 3 --owner perecollet --url https://github.com/perecollet/agent-office/issues/<n> --format json --jq .id)
+gh project item-edit --id "$item" --project-id PVT_kwHOAkvec84Bv71C --field-id PVTSSF_lAHOAkvec84Bv71Czht6H7M --single-select-option-id 013780fd
+```
+
+`item-add` returns the existing card if the issue is already on the board.
+
 ## Limits
 
 - No Lombok: use records. ArchUnit cannot detect it, so nothing will warn you.
 - Never store or log file contents, full prompts or secrets that come from hook events.
 - Do not add dependencies or widen an issue's scope without asking.
-- If something is unclear, do not guess: ask. When working alone on an issue, comment on it, label it `blocked` and stop.
+- If something is unclear, do not guess: ask. When working alone on an issue, block it as described in Workflow and stop.
