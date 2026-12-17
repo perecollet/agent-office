@@ -81,6 +81,33 @@ class EventPersistenceTest {
 	}
 
 	@Test
+	void reads_the_events_after_a_sequence_number_in_arrival_order() {
+		HookEvent first = event("SessionStart", TIME);
+		HookEvent second = event("Stop", TIME.plusMillis(2));
+		HookEvent late = event("PreToolUse", TIME.minusMillis(1));
+		List.of(first, second, late).forEach(event -> recordEvent.execute(owner, event));
+		recordEvent.execute(owner, event("other", "Stop", TIME));
+
+		List<StoredEvent> all = events.findAfter(owner, "session", 0);
+
+		assertThat(all).extracting(StoredEvent::event).containsExactly(first, second, late);
+		assertThat(all).extracting(StoredEvent::sequence).isSorted();
+		assertThat(events.findAfter(owner, "session", all.get(0).sequence())).containsExactly(all.get(1), all.get(2));
+		assertThat(events.findAfter(owner, "session", all.get(2).sequence())).isEmpty();
+	}
+
+	@Test
+	void lists_the_sessions_by_their_start_with_the_newest_first() {
+		recordEvent.execute(owner, event("middle", "Stop", TIME.plusMillis(1)));
+		recordEvent.execute(owner, event("newest", "Stop", TIME.plusMillis(2)));
+		recordEvent.execute(owner, event("oldest", "Stop", TIME));
+
+		assertThat(sessions.findAll(owner)).extracting(Session::id).containsExactly("newest", "middle", "oldest");
+		assertThat(sessions.exists(owner, "middle")).isTrue();
+		assertThat(sessions.exists(owner, "unknown")).isFalse();
+	}
+
+	@Test
 	void stores_a_repeated_event_once() {
 		HookEvent event = event("Stop", TIME);
 
@@ -125,6 +152,9 @@ class EventPersistenceTest {
 		assertThat(projects.find(other, "project")).isEmpty();
 		assertThat(sessions.findForUpdate(other, "session")).isEmpty();
 		assertThat(events.findBySession(other, "session")).isEmpty();
+		assertThat(events.findAfter(other, "session", 0)).isEmpty();
+		assertThat(sessions.findAll(other)).isEmpty();
+		assertThat(sessions.exists(other, "session")).isFalse();
 
 		// Even with the same session and event ids.
 		recordEvent.execute(other, event);
@@ -160,7 +190,11 @@ class EventPersistenceTest {
 	}
 
 	private static HookEvent event(String type, Instant occurredAt) {
-		return new HookEvent(UUID.randomUUID(), type, occurredAt, "session", "project", null, null, null, null, null,
+		return event("session", type, occurredAt);
+	}
+
+	private static HookEvent event(String sessionId, String type, Instant occurredAt) {
+		return new HookEvent(UUID.randomUUID(), type, occurredAt, sessionId, "project", null, null, null, null, null,
 				null, null, null);
 	}
 

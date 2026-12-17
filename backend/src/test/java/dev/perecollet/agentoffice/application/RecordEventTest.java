@@ -16,6 +16,7 @@ import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.domain.model.Project;
 import dev.perecollet.agentoffice.domain.model.Session;
 import dev.perecollet.agentoffice.domain.port.EventStore;
+import dev.perecollet.agentoffice.domain.port.LiveUpdates;
 import dev.perecollet.agentoffice.domain.port.ProjectRepository;
 import dev.perecollet.agentoffice.domain.port.SessionRepository;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,9 @@ class RecordEventTest {
 
 	@Mock
 	private EventStore events;
+
+	@Mock
+	private LiveUpdates liveUpdates;
 
 	@InjectMocks
 	private RecordEvent recordEvent;
@@ -87,6 +91,16 @@ class RecordEventTest {
 	}
 
 	@Test
+	void tells_the_open_streams_about_a_new_event() {
+		when(sessions.findForUpdate(OWNER, "session")).thenReturn(Optional.of(SESSION));
+		when(events.save(OWNER, STOP)).thenReturn(true);
+
+		recordEvent.execute(OWNER, STOP);
+
+		verify(liveUpdates).publish(OWNER, "session");
+	}
+
+	@Test
 	void updates_the_session_when_it_ends() {
 		when(sessions.findForUpdate(OWNER, "session")).thenReturn(Optional.of(SESSION));
 		when(events.save(OWNER, SESSION_END)).thenReturn(true);
@@ -97,13 +111,14 @@ class RecordEventTest {
 	}
 
 	@Test
-	void a_repeated_event_does_not_change_the_session() {
+	void a_repeated_event_changes_nothing_and_is_not_published() {
 		when(sessions.findForUpdate(OWNER, "session")).thenReturn(Optional.of(SESSION));
 		when(events.save(OWNER, SESSION_END)).thenReturn(false);
 
 		recordEvent.execute(OWNER, SESSION_END);
 
 		verify(sessions, never()).update(any());
+		verifyNoInteractions(liveUpdates);
 	}
 
 	private static HookEvent event(String type) {

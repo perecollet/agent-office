@@ -42,4 +42,10 @@ class JpaEventStore implements EventStore {
 		return events.findBySession(owner.value(), sessionId).stream().map(EventEntity::toDomain).toList();
 	}
 
+	@Override
+	@Transactional(readOnly = true)
+	public List<StoredEvent> findAfter(OwnerId owner, String sessionId, long sequence) {
+		return events.findAfter(owner.value(), sessionId, sequence).stream().map(EventEntity::toDomain).toList();
+	}
+
 }

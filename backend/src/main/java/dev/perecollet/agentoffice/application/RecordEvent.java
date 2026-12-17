@@ -5,6 +5,7 @@ import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.domain.model.Project;
 import dev.perecollet.agentoffice.domain.model.Session;
 import dev.perecollet.agentoffice.domain.port.EventStore;
+import dev.perecollet.agentoffice.domain.port.LiveUpdates;
 import dev.perecollet.agentoffice.domain.port.ProjectRepository;
 import dev.perecollet.agentoffice.domain.port.SessionRepository;
 import org.springframework.stereotype.Service;
@@ -19,10 +20,14 @@ public class RecordEvent {
 
 	private final EventStore events;
 
-	public RecordEvent(ProjectRepository projects, SessionRepository sessions, EventStore events) {
+	private final LiveUpdates liveUpdates;
+
+	public RecordEvent(ProjectRepository projects, SessionRepository sessions, EventStore events,
+			LiveUpdates liveUpdates) {
 		this.projects = projects;
 		this.sessions = sessions;
 		this.events = events;
+		this.liveUpdates = liveUpdates;
 	}
 
 	@Transactional
@@ -35,6 +40,7 @@ public class RecordEvent {
 		if (!updated.equals(session)) {
 			sessions.update(updated);
 		}
+		liveUpdates.publish(owner, event.sessionId());
 	}
 
 	private Session createSession(OwnerId owner, HookEvent event) {

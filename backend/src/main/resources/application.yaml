@@ -8,3 +8,5 @@ spring:
 agent-office:
   ingest:
     api-key: ${AGENT_OFFICE_API_KEY:} # without it, every event gets 401
+  stream:
+    keep-alive: 15s # lower than the idle timeout of any proxy in front
