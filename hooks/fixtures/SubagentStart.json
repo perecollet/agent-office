@@ -1,0 +1,9 @@
+{
+  "session_id": "6aff2cea-3f06-429d-820b-49c4debaab01",
+  "transcript_path": "/home/user/.claude/projects/-home-user-demo-project/6aff2cea-3f06-429d-820b-49c4debaab01.jsonl",
+  "cwd": "/home/user/demo-project",
+  "prompt_id": "ffe9a4a4-2bab-45d5-8dab-537fcc4a9034",
+  "agent_id": "a3c9d73a97e20cb15",
+  "agent_type": "general-purpose",
+  "hook_event_name": "SubagentStart"
+}

@@ -1,0 +1,20 @@
+{
+  "env": {
+    "AGENT_OFFICE_URL": "https://office.example.com/api/ingest",
+    "AGENT_OFFICE_API_KEY": "replace-me",
+    "AGENT_OFFICE_EXCLUDED_PROJECTS": ""
+  },
+  "hooks": {
+    "SessionStart": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "UserPromptSubmit": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "PreToolUse": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "PostToolUse": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "PostToolUseFailure": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "Notification": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "SubagentStart": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "SubagentStop": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "PreCompact": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "Stop": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}],
+    "SessionEnd": [{"hooks": [{"type": "command", "command": "~/.claude/hooks/agent-office-hook.sh", "async": true}]}]
+  }
+}
