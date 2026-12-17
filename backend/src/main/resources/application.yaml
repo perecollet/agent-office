@@ -5,3 +5,6 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate # Flyway owns the schema
+agent-office:
+  ingest:
+    api-key: ${AGENT_OFFICE_API_KEY:} # without it, every event gets 401
