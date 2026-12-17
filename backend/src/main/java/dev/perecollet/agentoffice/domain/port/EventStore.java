@@ -17,4 +17,7 @@ public interface EventStore {
 	/** In the order in which the events occurred, not in arrival order. */
 	List<StoredEvent> findBySession(OwnerId owner, String sessionId);
 
+	/** The events with a higher sequence number, in sequence order. */
+	List<StoredEvent> findAfter(OwnerId owner, String sessionId, long sequence);
+
 }

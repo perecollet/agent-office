@@ -17,4 +17,11 @@ interface EventJpaRepository extends JpaRepository<EventEntity, Long> {
 			""")
 	List<EventEntity> findBySession(UUID ownerId, String sessionId);
 
+	@Query("""
+			select e from EventEntity e join fetch e.session s join fetch s.project
+			where s.ownerId = :ownerId and s.claudeSessionId = :sessionId and e.sequence > :sequence
+			order by e.sequence
+			""")
+	List<EventEntity> findAfter(UUID ownerId, String sessionId, long sequence);
+
 }

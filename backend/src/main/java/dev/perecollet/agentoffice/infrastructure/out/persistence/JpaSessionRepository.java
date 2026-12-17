@@ -1,5 +1,6 @@
 package dev.perecollet.agentoffice.infrastructure.out.persistence;
 
+import java.util.List;
 import java.util.Optional;
 
 import dev.perecollet.agentoffice.domain.model.OwnerId;
@@ -17,6 +18,18 @@ class JpaSessionRepository implements SessionRepository {
 
 	JpaSessionRepository(SessionJpaRepository sessions) {
 		this.sessions = sessions;
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public List<Session> findAll(OwnerId owner) {
+		return sessions.findAll(owner.value()).stream().map(SessionEntity::toDomain).toList();
+	}
+
+	@Override
+	@Transactional(readOnly = true)
+	public boolean exists(OwnerId owner, String sessionId) {
+		return sessions.existsByOwnerIdAndClaudeSessionId(owner.value(), sessionId);
 	}
 
 	@Override

@@ -1,6 +1,7 @@
 package dev.perecollet.agentoffice.infrastructure.out.persistence;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -11,6 +12,15 @@ import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
+
+	@Query("""
+			select s from SessionEntity s join fetch s.project
+			where s.ownerId = :ownerId
+			order by s.startedAt desc, s.id desc
+			""")
+	List<SessionEntity> findAll(UUID ownerId);
+
+	boolean existsByOwnerIdAndClaudeSessionId(UUID ownerId, String claudeSessionId);
 
 	@Lock(LockModeType.PESSIMISTIC_WRITE)
 	@Query("select s from SessionEntity s where s.ownerId = :ownerId and s.claudeSessionId = :sessionId")
