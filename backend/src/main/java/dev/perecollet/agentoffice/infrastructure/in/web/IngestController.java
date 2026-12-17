@@ -4,12 +4,15 @@ import java.time.format.DateTimeParseException;
 
 import dev.perecollet.agentoffice.application.RecordEvent;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
+import dev.perecollet.agentoffice.domain.model.OwnerId;
+import dev.perecollet.agentoffice.infrastructure.in.security.ApiKeyFilter;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -27,9 +30,9 @@ class IngestController {
 
 	@PostMapping
 	@ResponseStatus(HttpStatus.ACCEPTED)
-	IngestResponse post(@Valid @RequestBody IngestRequest request) {
+	IngestResponse post(@RequestAttribute(ApiKeyFilter.OWNER) OwnerId owner, @Valid @RequestBody IngestRequest request) {
 		HookEvent event = request.toEvent();
-		recordEvent.execute(event);
+		recordEvent.execute(owner, event);
 		return IngestResponse.from(event);
 	}
 

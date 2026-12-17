@@ -1,0 +1,29 @@
+package dev.perecollet.agentoffice.infrastructure.out.persistence;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import jakarta.persistence.LockModeType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+
+interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
+
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select s from SessionEntity s where s.ownerId = :ownerId and s.claudeSessionId = :sessionId")
+	Optional<SessionEntity> findForUpdate(UUID ownerId, String sessionId);
+
+	@Modifying
+	@Query(nativeQuery = true, value = """
+			insert into sessions (project_id, owner_id, claude_session_id, state, started_at, ended_at)
+			select id, owner_id, :sessionId, :state, :startedAt, :endedAt
+			from projects where owner_id = :ownerId and name = :project
+			on conflict do nothing
+			""")
+	void insertIfAbsent(UUID ownerId, String project, String sessionId, String state, Instant startedAt,
+			Instant endedAt);
+
+}

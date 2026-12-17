@@ -17,9 +17,6 @@ public record HookEvent(UUID id, String type, Instant occurredAt, String session
 	private static final int MAX_CHARACTERS = 200;
 
 	public HookEvent {
-		if (id == null || occurredAt == null || isBlank(type) || isBlank(sessionId) || isBlank(project)) {
-			throw new IllegalArgumentException("An event needs an id, a type, a time, a session and a project");
-		}
 		type = cut(type);
 		sessionId = cut(sessionId);
 		project = cut(project);
@@ -30,11 +27,21 @@ public record HookEvent(UUID id, String type, Instant occurredAt, String session
 		reason = cut(reason);
 		trigger = cut(trigger);
 		notificationType = cut(notificationType);
+		if (id == null || occurredAt == null || isBlank(type) || isBlank(sessionId) || isBlank(project)) {
+			throw new IllegalArgumentException("An event needs an id, a type, a time, a session and a project");
+		}
 	}
 
-	/** Counts code points, like the hook, so that an emoji is never cut in half. */
+	/**
+	 * Counts code points, like the hook, so that an emoji is never cut in half. Also removes the NUL
+	 * character, which Postgres cannot store.
+	 */
 	static String cut(String text) {
-		if (text == null || text.codePointCount(0, text.length()) <= MAX_CHARACTERS) {
+		if (text == null) {
+			return null;
+		}
+		text = text.replace("\0", "");
+		if (text.codePointCount(0, text.length()) <= MAX_CHARACTERS) {
 			return text;
 		}
 		return text.substring(0, text.offsetByCodePoints(0, MAX_CHARACTERS));
