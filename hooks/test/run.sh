@@ -66,6 +66,8 @@ first=$(jq -r .body.event_id "$tmp/request" 2>/dev/null)
 check "event_id is a UUID" sent '.body.event_id | test("^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$")'
 run_hook <"$fixtures/PreToolUse.subagent.json"
 check "each send has a different event_id" sent ".body.event_id != \"$first\""
+run_hook < <(sleep 2; cat "$fixtures/Stop.json")
+check "occurred_at is taken when the script starts" sent 'now - (.body.occurred_at | sub("\\.[0-9]+"; "") | fromdate) >= 2'
 
 echo "# Truncation and secrets"
 long=$(printf 'x%.0s' $(seq 500))
@@ -95,6 +97,11 @@ visible; curl -u admin:S3cr3t https://example.com
 visible; git clone https://user:S3cr3t@example.com/repo.git
 visible; curl https://example.com?access_token=S3cr3t
 visible; curl -d '{"password": "S3cr3t"}' https://example.com
+visible; gpg --passphrase S3cr3t -d file
+visible; sshpass -p S3cr3t ssh example.com
+visible; docker login -u me -p S3cr3t
+visible; aws configure set aws_secret_access_key S3cr3t
+visible; curl "https://example.com?a=1&key=S3cr3t"
 visible; echo ghp_S3cr3tS3cr3tS3cr3tS3cr3tS3cr3t
 visible; echo sk-ant-S3cr3tS3cr3tS3cr3tS3cr3t
 COMMANDS
@@ -105,6 +112,19 @@ command_input "$(printf 'cat > visible.txt <<EOT\nheredoc body\nEOT')"
 run_hook <"$tmp/input"
 check "does not send heredoc bodies" not_sent_text "heredoc body"
 check "  and keeps the command before them" sent_text visible.txt
+for text in a password - '"' "://" "KEY=" "token: " "curl -u "; do
+  command_input "$(for _ in $(seq 4000); do printf '%s' "$text"; done)"
+  SECONDS=0
+  run_hook <"$tmp/input"
+  check "filters 4000 times '$text' in a short time" test -f "$tmp/request" -a "$SECONDS" -le 2
+done
+command_input "git push -u origin main"
+run_hook <"$tmp/input"
+check "keeps harmless commands as they are" sent '.body.tool_input.command == "git push -u origin main"'
+jq '.prompt = "S3cr3t" | .message = "S3cr3t" | .tool_response = "S3cr3t" | .new_field = "S3cr3t" | .model = ["S3cr3t"]
+  | .tool_input = {command: ["S3cr3t"], file_path: {a: "S3cr3t"}, content: "S3cr3t"}' "$fixtures/PostToolUse.json" >"$tmp/input"
+run_hook <"$tmp/input"
+check "does not send unknown fields or unexpected types" not_sent_text S3cr3t
 jq '.tool_name = "mcp__notes__create" | .tool_input = {description: "private note"}' "$fixtures/PreToolUse.json" >"$tmp/input"
 run_hook <"$tmp/input"
 check "does not send the input of MCP tools" not_sent_text "private note"
@@ -119,6 +139,10 @@ for url in https://user:S3cr3t@example.com/owner/repo-name.git git@example.com:o
   run_hook <"$tmp/input"
   check "uses the repository name of $url" sent '.body.project == "repo-name"'
 done
+git -C "$tmp/folder-name" config remote.origin.url https://user:S3cr3t@example.com
+run_hook <"$tmp/input"
+check "does not send credentials of a remote URL without a path" sent '.body.project == "example.com"'
+git -C "$tmp/folder-name" config remote.origin.url https://example.com/owner/repo-name
 CLAUDE_PROJECT_DIR=$tmp/folder-name run_hook <"$fixtures/Stop.json"
 check "prefers the session's project folder over cwd" sent '.body.project == "repo-name"'
 AGENT_OFFICE_EXCLUDED_PROJECTS="other, Repo-Name" run_hook <"$tmp/input"

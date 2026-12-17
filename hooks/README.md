@@ -18,9 +18,11 @@ Needs `bash`, `curl`, `git` and [`jq`](https://jqlang.org) 1.6 or later. **Witho
 
 | Variable | Value |
 | --- | --- |
-| `AGENT_OFFICE_URL` | Full URL of the ingest endpoint. Without it nothing is sent |
+| `AGENT_OFFICE_URL` | Full URL of the ingest endpoint. Use `https`, because the key travels in a header. Without it nothing is sent |
 | `AGENT_OFFICE_API_KEY` | Sent in the `X-API-Key` header. Without it nothing is sent |
 | `AGENT_OFFICE_EXCLUDED_PROJECTS` | Optional. Comma-separated project names that are never sent, ignoring case |
+
+Claude Code passes the `env` block to every command it runs, so Claude can read the API key. Use a key that only serves to send events.
 
 The project name is the repository name of the git `origin` remote, or the folder name without one.
 
@@ -34,7 +36,7 @@ One flat JSON object per event, with the field names of Claude Code plus three a
 
 Only the fields listed in the script are sent, with every text cut to 200 characters. Prompts, file contents, tool output, error messages, Claude's replies and the input of MCP tools are not on that list.
 
-In commands, the script replaces known secret patterns with `[REDACTED]` and drops heredoc bodies. This reduces the risk but does not remove it: a secret in an unknown format, such as `mysql -pMyPassword`, is sent. Exclude the projects where that matters.
+In commands, the script replaces known secret patterns with `[REDACTED]` and drops heredoc bodies. This reduces the risk but does not remove it: a secret in an unknown format, such as `openssl enc -k MyPassword`, is sent. Exclude the projects where that matters.
 
 ## Fixtures
 
@@ -47,7 +49,7 @@ Run the tests with `hooks/test/run.sh`. They also need `python3`, for the fake s
 
 ## Remote Control
 
-The hooks fire in a Remote Control session. Checked on `m7-homelab` with Claude Code 2.1.351, in a session started by `claude remote-control`: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop` and `Stop` all fired as in a local session. `SessionStart`, `SessionEnd`, `Notification` and `PreCompact` did not occur during the test, so they are not confirmed. The test did not record whether the messages came from the phone or from another client.
+The hooks fire in a Remote Control session. Checked on `m7-homelab` with Claude Code 2.1.351, in a session started by `claude remote-control`: `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `SubagentStart`, `SubagentStop` and `Stop` all fired as in a local session. `SessionStart`, `SessionEnd`, `Notification` and `PreCompact` did not occur during the test, so they are not confirmed. It is not confirmed that the messages came from the phone and not from another client.
 
 ## Known limitations
 

@@ -20,6 +20,7 @@ input=$(cat)
 # The repository name of the git remote or, without one, the folder name.
 dir=${CLAUDE_PROJECT_DIR:-$(printf '%s' "$input" | jq -r '.cwd // empty')}
 project=$(git -C "$dir" config --get remote.origin.url)
+project=${project##*@} # a URL can carry credentials
 project=${project:-$dir}
 project=${project%/}
 project=${project##*[/:]}
@@ -28,29 +29,36 @@ project=${project%.git}
 # Only the fields listed here leave the machine, so a new Claude Code field is never sent by accident.
 body=$(printf '%s' "$input" | jq -c --arg event_id "$event_id" --arg occurred_at "$occurred_at" --arg project "$project" \
   --arg excluded "${AGENT_OFFICE_EXCLUDED_PROJECTS:-}" '
-  def secret_name: "[\\w-]*(?:passw(?:or)?d|pwd|secret|token|api[_-]?key|credential)[\\w-]*";
+  # Every pattern is bounded or anchored: an open prefix like [\w-]* makes jq take seconds on a long command.
+  def secret_name: "(?:passw(?:or)?d|passphrase|[_-]pass\\b|pwd|secret|token|(?:api|access)[_-]?key|credential)[\\w-]{0,40}";
   def value: "(?:\"(?:\\\\.|[^\"\\\\])*\"?|\u0027[^\u0027]*\u0027?|\\\\.|[^\\s\"\u0027;&|\\\\])+";
   def redact:
-    gsub("(?<k>(?:authorization|cookie|[\\w-]*(?:api-?key|token|secret)[\\w-]*)\\s*:\\s*)[^\"\u0027\\n]+"; "\(.k)[REDACTED]"; "i")
+    gsub("(?<k>(?:authorization|cookie|api-?key|token|secret)[\\w-]{0,40}\\s*:\\s*)[^\"\u0027\\n]+"; "\(.k)[REDACTED]"; "i")
     | gsub("(?<k>\\b[A-Z_][A-Z0-9_]*=)" + value; "\(.k)[REDACTED]")
     | gsub("(?<k>" + secret_name + "\\\\?[\"\u0027]?\\s*[:=]\\s*)" + value; "\(.k)[REDACTED]"; "i")
-    | gsub("(?<k>--?" + secret_name + "\\s+)" + value; "\(.k)[REDACTED]"; "i")
-    | gsub("(?<k>\\s(?:-u\\s*|--user[\\s=]+))" + value; "\(.k)[REDACTED]")
+    | gsub("(?<k>(?:--?[\\w-]{0,30}|\\baws_)" + secret_name + "\\s+)" + value; "\(.k)[REDACTED]"; "i")
+    | gsub("(?<k>[?&](?:key|sig|signature|auth|code)=)" + value; "\(.k)[REDACTED]"; "i")
+    | gsub("(?<k>\\b(?:sshpass|login|mysql\\w{0,10})\\b[^\\n;&|]{0,80}?\\s-p\\s*)" + value; "\(.k)[REDACTED]")
+    | gsub("(?<k>\\s(?:-u\\s*|--user[\\s=]+))(?=[\"\u0027]?[^\\s:\"\u0027]{1,100}:)" + value; "\(.k)[REDACTED]")
     | gsub("://[^/\\s@]+@"; "://[REDACTED]@")
     | gsub("\\b(?:bearer|basic)\\s+[\\w.~+/=-]{8,}"; "[REDACTED]"; "i")
     | gsub("\\b(?:(?:sk|pk|rk)[-_][\\w-]{16,}|gh[pousr]_\\w{16,}|github_pat_\\w+|glpat-[\\w-]+|xox[a-z]-[\\w-]+|A[KS]IA[A-Z0-9]{16}|AIza[\\w-]{30,}|npm_\\w{20,}|eyJ[\\w-]+\\.[\\w.-]+)"; "[REDACTED]")
     | gsub("-----BEGIN [\\s\\S]*"; "[REDACTED]");
-  # Heredocs usually hold file contents. Redact before truncating, so that no secret is cut in half and missed.
+  # Heredocs usually hold file contents. Redact before the final cut, so that no secret is cut in half and missed.
+  # If a pattern fails, the event is still sent, without that text.
   def clean:
-    if type == "string" then sub("<<-?\\s*[\"\u0027\\\\]?\\w[\\s\\S]*"; "<<[heredoc removed]") | .[:4000] | redact | .[:200]
-    else . end;
-  def only($names): with_entries(select(.key as $k | $names | index($k)) | .value |= clean);
+    if type == "string" then
+      try (.[:2000] | sub("<<-?\\s*[\"\u0027\\\\]?\\w[\\s\\S]*"; "<<[heredoc removed]") | redact | .[:200]) catch "[not filtered, removed]"
+    elif type == "number" or type == "boolean" then .
+    else null end;
+  # Not written with |= because in jq 1.6 it breaks the try inside clean.
+  def only($names): with_entries(select(.key as $k | $names | index($k)) | {key, value: (.value | clean)} | select(.value != null));
 
-  if ($excluded | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | index($project | ascii_downcase)) then empty
+  if ($excluded | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "") | select(. != "")) | index($project | ascii_downcase)) then empty
   else
-    (.tool_name // "") as $tool
+    ((.tool_name | strings) // "") as $tool
     | (if $tool | startswith("mcp__") then {}
-       else .tool_input // {} | only(["file_path", "notebook_path", "path", "command", "subagent_type"]
+       else (.tool_input | objects) // {} | only(["file_path", "notebook_path", "path", "command", "subagent_type"]
          + if $tool == "Bash" or $tool == "Agent" then ["description"] else [] end) end) as $tool_input
     | only(["session_id", "hook_event_name", "agent_id", "agent_type", "tool_name", "tool_use_id", "duration_ms",
         "is_interrupt", "source", "model", "reason", "trigger", "notification_type"])
