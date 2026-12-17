@@ -4,3 +4,4 @@
 .env
 *.log
 .claude/worktrees/
+backend/src/main/resources/static/
