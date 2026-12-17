@@ -31,4 +31,10 @@ class IngestEndpointTest {
 			.hasStatus(HttpStatus.ACCEPTED);
 	}
 
+	@Test
+	void rejects_a_request_without_the_key() {
+		assertThat(mvc.post().uri("/api/ingest").contentType(MediaType.APPLICATION_JSON).content("{}"))
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
 }
