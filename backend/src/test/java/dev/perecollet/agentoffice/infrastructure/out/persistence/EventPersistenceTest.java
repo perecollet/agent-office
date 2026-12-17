@@ -1,0 +1,167 @@
+package dev.perecollet.agentoffice.infrastructure.out.persistence;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import dev.perecollet.agentoffice.IntegrationTest;
+import dev.perecollet.agentoffice.application.RecordEvent;
+import dev.perecollet.agentoffice.domain.model.HookEvent;
+import dev.perecollet.agentoffice.domain.model.OwnerId;
+import dev.perecollet.agentoffice.domain.model.Project;
+import dev.perecollet.agentoffice.domain.model.Session;
+import dev.perecollet.agentoffice.domain.model.SessionState;
+import dev.perecollet.agentoffice.domain.model.StoredEvent;
+import dev.perecollet.agentoffice.domain.model.ToolUse;
+import dev.perecollet.agentoffice.domain.port.EventStore;
+import dev.perecollet.agentoffice.domain.port.ProjectRepository;
+import dev.perecollet.agentoffice.domain.port.SessionRepository;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+
+/** The database is shared with the other tests, so each test has its own owner. */
+@IntegrationTest
+class EventPersistenceTest {
+
+	private static final Instant TIME = Instant.parse("2026-12-17T10:00:00.123Z");
+
+	private final OwnerId owner = new OwnerId(UUID.randomUUID());
+
+	@Autowired
+	private RecordEvent recordEvent;
+
+	@Autowired
+	private ProjectRepository projects;
+
+	@Autowired
+	private SessionRepository sessions;
+
+	@Autowired
+	private EventStore events;
+
+	@Autowired
+	private JdbcTemplate jdbc;
+
+	@Test
+	void reads_back_an_event_with_all_its_fields() {
+		HookEvent event = new HookEvent(UUID.randomUUID(), "BrandNewEvent", TIME, "session", "project", "a1",
+				"Explore", new ToolUse("Bash", "toolu_1", "/a.txt", "ls 🏢", "List", "Plan", 9L, false), "startup",
+				"model", "other", "auto", "idle");
+
+		recordEvent.execute(owner, event);
+
+		assertThat(stored("session")).containsExactly(event);
+		assertThat(jdbc.queryForObject(
+				"select to_char(occurred_at at time zone 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') from events where event_id = ?",
+				String.class, event.id()))
+			.isEqualTo("2026-12-17 10:00:00.123000");
+	}
+
+	@Test
+	void reads_events_in_the_order_they_occurred_and_numbers_them_in_arrival_order() {
+		HookEvent last = event("Stop", TIME.plusMillis(2));
+		HookEvent first = event("SessionStart", TIME);
+		HookEvent middle = event("PreToolUse", TIME.plusMillis(1));
+		List.of(last, first, middle).forEach(event -> recordEvent.execute(owner, event));
+
+		List<StoredEvent> found = events.findBySession(owner, "session");
+
+		assertThat(found).extracting(StoredEvent::event).containsExactly(first, middle, last);
+		assertThat(found.get(2).sequence()).isLessThan(found.get(0).sequence());
+		assertThat(found.get(0).sequence()).isLessThan(found.get(1).sequence());
+	}
+
+	@Test
+	void stores_a_repeated_event_once() {
+		HookEvent event = event("Stop", TIME);
+
+		recordEvent.execute(owner, event);
+		recordEvent.execute(owner, event);
+
+		assertThat(stored("session")).containsExactly(event);
+	}
+
+	@Test
+	void creates_the_project_and_the_session_once() {
+		recordEvent.execute(owner, event("Stop", TIME));
+		recordEvent.execute(owner, event("SessionEnd", TIME.plusMillis(1)));
+
+		assertThat(count("projects")).isEqualTo(1);
+		assertThat(count("sessions")).isEqualTo(1);
+		assertThat(sessions.findForUpdate(owner, "session")).contains(new Session(new Project(owner, "project"),
+				"session", SessionState.ENDED, TIME, TIME.plusMillis(1)));
+	}
+
+	@Test
+	void creating_what_already_exists_keeps_the_stored_data() {
+		Project project = new Project(owner, "project");
+		Session session = Session.startedBy(event("Stop", TIME), project);
+		projects.create(project);
+		projects.create(project);
+		sessions.create(session);
+
+		Session second = sessions.create(Session.startedBy(event("Stop", TIME.plusMillis(1)), project));
+
+		assertThat(second).isEqualTo(session);
+		assertThat(count("projects")).isEqualTo(1);
+	}
+
+	@Test
+	void separates_the_data_of_each_owner() {
+		OwnerId other = new OwnerId(UUID.randomUUID());
+		HookEvent event = event("Stop", TIME);
+		recordEvent.execute(owner, event);
+
+		assertThat(projects.find(owner, "project")).isPresent();
+		assertThat(projects.find(other, "project")).isEmpty();
+		assertThat(sessions.findForUpdate(other, "session")).isEmpty();
+		assertThat(events.findBySession(other, "session")).isEmpty();
+
+		// Even with the same session and event ids.
+		recordEvent.execute(other, event);
+		assertThat(events.findBySession(other, "session")).extracting(StoredEvent::event).containsExactly(event);
+		assertThat(stored("session")).containsExactly(event);
+	}
+
+	@Test
+	void accepts_parallel_and_repeated_events_of_a_new_session() throws Exception {
+		List<HookEvent> sent = IntStream.range(0, 16).mapToObj(i -> event("PreToolUse", TIME.plusMillis(i))).toList();
+		List<Callable<Void>> calls = sent.stream().flatMap(event -> Stream.of(event, event)).<Callable<Void>>map(event -> () -> {
+			recordEvent.execute(owner, event);
+			return null;
+		}).toList();
+
+		try (ExecutorService threads = Executors.newFixedThreadPool(8)) {
+			for (Future<Void> call : threads.invokeAll(calls)) {
+				call.get(); // throws if the event failed
+			}
+		}
+
+		assertThat(stored("session")).containsExactlyElementsOf(sent);
+		assertThat(count("sessions")).isEqualTo(1);
+		assertThat(sessions.findForUpdate(owner, "session")).get().extracting(Session::startedAt).isEqualTo(TIME);
+	}
+
+	private List<HookEvent> stored(String sessionId) {
+		return events.findBySession(owner, sessionId).stream().map(StoredEvent::event).toList();
+	}
+
+	private Long count(String table) {
+		return jdbc.queryForObject("select count(*) from " + table + " where owner_id = ?", Long.class, owner.value());
+	}
+
+	private static HookEvent event(String type, Instant occurredAt) {
+		return new HookEvent(UUID.randomUUID(), type, occurredAt, "session", "project", null, null, null, null, null,
+				null, null, null);
+	}
+
+}

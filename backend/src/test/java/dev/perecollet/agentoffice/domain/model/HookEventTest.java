@@ -41,6 +41,13 @@ class HookEventTest {
 	}
 
 	@Test
+	void removes_the_nul_character_that_postgres_rejects() {
+		assertThat(toolUse("a\0b").command()).isEqualTo("ab");
+		assertThatIllegalArgumentException()
+			.isThrownBy(() -> event(ID, "Stop", OCCURRED_AT, "\0", "project"));
+	}
+
+	@Test
 	void keeps_the_name_of_an_unknown_event_type() {
 		assertThat(event(ID, "BrandNewEvent", OCCURRED_AT, "session", "project").type()).isEqualTo("BrandNewEvent");
 	}

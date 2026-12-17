@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 
+import dev.perecollet.agentoffice.domain.model.OwnerId;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -18,7 +19,10 @@ import org.springframework.web.filter.OncePerRequestFilter;
 /** Checks the single API key of the configuration. Keys per user come in milestone 2. */
 @Component
 @FilterRegistration(urlPatterns = "/api/ingest")
-class ApiKeyFilter extends OncePerRequestFilter {
+public class ApiKeyFilter extends OncePerRequestFilter {
+
+	/** Request attribute with the {@link OwnerId} of the key. */
+	public static final String OWNER = "agent-office.owner";
 
 	private static final Logger log = LoggerFactory.getLogger(ApiKeyFilter.class);
 
@@ -35,6 +39,7 @@ class ApiKeyFilter extends OncePerRequestFilter {
 	protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
 			throws ServletException, IOException {
 		if (isValid(request.getHeader("X-API-Key"))) {
+			request.setAttribute(OWNER, OwnerId.SINGLE);
 			chain.doFilter(request, response);
 		}
 		else {

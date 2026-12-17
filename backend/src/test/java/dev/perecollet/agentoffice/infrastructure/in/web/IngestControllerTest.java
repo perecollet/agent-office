@@ -1,6 +1,7 @@
 package dev.perecollet.agentoffice.infrastructure.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -14,6 +15,7 @@ import java.util.stream.Stream;
 
 import dev.perecollet.agentoffice.application.RecordEvent;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
+import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.domain.model.ToolUse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -110,6 +112,7 @@ class IngestControllerTest {
 		ObjectNode event = event("UserPromptSubmit.json").put("prompt", SECRET);
 
 		assertRejected(event.put(field, " ").toString(), output);
+		assertRejected(event.put(field, "\0").toString(), output);
 		event.remove(field);
 		assertRejected(event.toString(), output);
 	}
@@ -174,7 +177,7 @@ class IngestControllerTest {
 
 	private HookEvent recorded() {
 		ArgumentCaptor<HookEvent> event = ArgumentCaptor.forClass(HookEvent.class);
-		verify(recordEvent).execute(event.capture());
+		verify(recordEvent).execute(eq(OwnerId.SINGLE), event.capture());
 		return event.getValue();
 	}
 
