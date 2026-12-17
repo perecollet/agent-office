@@ -36,7 +36,7 @@ One flat JSON object per event, with the field names of Claude Code plus three a
 
 Only the fields listed in the script are sent, with every text cut to 200 characters. Prompts, file contents, tool output, error messages, Claude's replies and the input of MCP tools are not on that list.
 
-In commands, the script replaces known secret patterns with `[REDACTED]` and drops heredoc bodies. This reduces the risk but does not remove it: a secret in an unknown format, such as `openssl enc -k MyPassword`, is sent. Exclude the projects where that matters.
+In commands, the script replaces known secret patterns with `[REDACTED]` and drops heredoc bodies. If a pattern fails, the text is replaced with `[not filtered, removed]`. This reduces the risk but does not remove it: a secret in an unknown format, such as `openssl enc -k MyPassword`, is sent. Exclude the projects where that matters.
 
 ## Fixtures
 

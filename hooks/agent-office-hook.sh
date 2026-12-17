@@ -36,7 +36,7 @@ body=$(printf '%s' "$input" | jq -c --arg event_id "$event_id" --arg occurred_at
     gsub("(?<k>(?:authorization|cookie|api-?key|token|secret)[\\w-]{0,40}\\s*:\\s*)[^\"\u0027\\n]+"; "\(.k)[REDACTED]"; "i")
     | gsub("(?<k>\\b[A-Z_][A-Z0-9_]*=)" + value; "\(.k)[REDACTED]")
     | gsub("(?<k>" + secret_name + "\\\\?[\"\u0027]?\\s*[:=]\\s*)" + value; "\(.k)[REDACTED]"; "i")
-    | gsub("(?<k>(?:--?[\\w-]{0,30}|\\baws_)" + secret_name + "\\s+)" + value; "\(.k)[REDACTED]"; "i")
+    | gsub("(?<k>(?:(?:^|[\\s\"\u0027=(,])--?[\\w-]{0,30}|\\baws_)" + secret_name + "\\s+)" + value; "\(.k)[REDACTED]"; "i")
     | gsub("(?<k>[?&](?:key|sig|signature|auth|code)=)" + value; "\(.k)[REDACTED]"; "i")
     | gsub("(?<k>\\b(?:sshpass|login|mysql\\w{0,10})\\b[^\\n;&|]{0,80}?\\s-p\\s*)" + value; "\(.k)[REDACTED]")
     | gsub("(?<k>\\s(?:-u\\s*|--user[\\s=]+))(?=[\"\u0027]?[^\\s:\"\u0027]{1,100}:)" + value; "\(.k)[REDACTED]")

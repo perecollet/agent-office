@@ -112,7 +112,7 @@ command_input "$(printf 'cat > visible.txt <<EOT\nheredoc body\nEOT')"
 run_hook <"$tmp/input"
 check "does not send heredoc bodies" not_sent_text "heredoc body"
 check "  and keeps the command before them" sent_text visible.txt
-for text in a password - '"' "://" "KEY=" "token: " "curl -u "; do
+for text in a password password- password-- - '"' "://" "KEY=" "token: " "curl -u "; do
   command_input "$(for _ in $(seq 4000); do printf '%s' "$text"; done)"
   SECONDS=0
   run_hook <"$tmp/input"
