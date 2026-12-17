@@ -12,8 +12,10 @@ interface ProjectJpaRepository extends JpaRepository<ProjectEntity, Long> {
 	Optional<ProjectEntity> findByOwnerIdAndName(UUID ownerId, String name);
 
 	@Modifying
-	@Query(nativeQuery = true,
-			value = "insert into projects (owner_id, name) values (:ownerId, :name) on conflict do nothing")
+	@Query(nativeQuery = true, value = """
+			insert into projects (owner_id, name) values (:ownerId, :name)
+			on conflict (owner_id, name) do nothing
+			""")
 	void insertIfAbsent(UUID ownerId, String name);
 
 }

@@ -10,6 +10,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 
 import dev.perecollet.agentoffice.IntegrationTest;
 import dev.perecollet.agentoffice.application.RecordEvent;
@@ -132,9 +133,9 @@ class EventPersistenceTest {
 	}
 
 	@Test
-	void accepts_parallel_events_of_a_new_session() throws Exception {
+	void accepts_parallel_and_repeated_events_of_a_new_session() throws Exception {
 		List<HookEvent> sent = IntStream.range(0, 16).mapToObj(i -> event("PreToolUse", TIME.plusMillis(i))).toList();
-		List<Callable<Void>> calls = sent.stream().<Callable<Void>>map(event -> () -> {
+		List<Callable<Void>> calls = sent.stream().flatMap(event -> Stream.of(event, event)).<Callable<Void>>map(event -> () -> {
 			recordEvent.execute(owner, event);
 			return null;
 		}).toList();

@@ -112,6 +112,7 @@ class IngestControllerTest {
 		ObjectNode event = event("UserPromptSubmit.json").put("prompt", SECRET);
 
 		assertRejected(event.put(field, " ").toString(), output);
+		assertRejected(event.put(field, "\0").toString(), output);
 		event.remove(field);
 		assertRejected(event.toString(), output);
 	}

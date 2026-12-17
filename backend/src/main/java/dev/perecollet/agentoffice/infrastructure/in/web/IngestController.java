@@ -38,7 +38,7 @@ class IngestController {
 
 	/** Without this handler Spring logs the exception, whose message contains the rejected values. */
 	@ExceptionHandler({ HttpMessageNotReadableException.class, MethodArgumentNotValidException.class,
-			DateTimeParseException.class })
+			DateTimeParseException.class, IllegalArgumentException.class })
 	@ResponseStatus(HttpStatus.BAD_REQUEST)
 	ErrorResponse invalidEvent() {
 		return new ErrorResponse("The body is not a valid event");

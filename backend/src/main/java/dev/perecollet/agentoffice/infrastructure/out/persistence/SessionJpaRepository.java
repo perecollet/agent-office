@@ -21,7 +21,7 @@ interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
 			insert into sessions (project_id, owner_id, claude_session_id, state, started_at, ended_at)
 			select id, owner_id, :sessionId, :state, :startedAt, :endedAt
 			from projects where owner_id = :ownerId and name = :project
-			on conflict do nothing
+			on conflict (owner_id, claude_session_id) do nothing
 			""")
 	void insertIfAbsent(UUID ownerId, String project, String sessionId, String state, Instant startedAt,
 			Instant endedAt);

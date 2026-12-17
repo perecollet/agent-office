@@ -15,7 +15,7 @@ public record Session(Project project, String id, SessionState state, Instant st
 		return new Session(project, event.sessionId(), SessionState.ACTIVE, event.occurredAt(), null);
 	}
 
-	/** Events can arrive out of order, so only their time decides. A resumed session is active again. */
+	/** Compares times because events can arrive out of order. A resumed session is active again. */
 	public Session apply(HookEvent event) {
 		Instant time = event.occurredAt();
 		Instant start = time.isBefore(startedAt) ? time : startedAt;
