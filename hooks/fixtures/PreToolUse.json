@@ -1,0 +1,21 @@
+{
+  "session_id": "6aff2cea-3f06-429d-820b-49c4debaab01",
+  "transcript_path": "/home/user/.claude/projects/-home-user-demo-project/6aff2cea-3f06-429d-820b-49c4debaab01.jsonl",
+  "cwd": "/home/user/demo-project",
+  "prompt_id": "ffe9a4a4-2bab-45d5-8dab-537fcc4a9034",
+  "permission_mode": "default",
+  "effort": {
+    "level": "medium"
+  },
+  "model": "claude-example-model",
+  "context_window": {
+    "context_window_size": 1000000
+  },
+  "hook_event_name": "PreToolUse",
+  "tool_name": "Write",
+  "tool_input": {
+    "file_path": "/home/user/demo-project/draft.txt",
+    "content": "<file content removed>"
+  },
+  "tool_use_id": "toolu_01X9LGgDgewtqCHbFoppHH77"
+}

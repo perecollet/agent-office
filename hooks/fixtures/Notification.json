@@ -1,0 +1,10 @@
+{
+  "session_id": "2c9764e4-7c20-4fa1-80d3-bedac4d70b75",
+  "transcript_path": "/home/user/.claude/projects/-home-user-demo-project/2c9764e4-7c20-4fa1-80d3-bedac4d70b75.jsonl",
+  "cwd": "/home/user/demo-project",
+  "scratchpad_dir": "/tmp/claude/session/scratchpad",
+  "prompt_id": "7305c94a-9fd2-4979-8b47-a5e61d6dd340",
+  "hook_event_name": "Notification",
+  "message": "Claude needs your permission",
+  "notification_type": "permission_prompt"
+}
