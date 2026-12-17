@@ -123,7 +123,7 @@ Los 7 pasos de `/feature <n>`:
 4. **Tests en rojo**: fallan por el motivo esperado. Si la issue es `tests-only`, para aquí y la implementas tú.
 5. **Implementar**: lo mínimo para ponerlos en verde.
 6. **Verificar**: todos los tests y checks, los criterios uno a uno y el tamaño del diff.
-7. **Entregar**: commit, reviewer (máximo dos vueltas) y PR con `Closes #n`. Pregunta antes de subir la rama y abrir el PR.
+7. **Entregar**: commit, reviewer (máximo dos vueltas) y PR con `Closes #n`, sin preguntar antes: lo revisas en el PR. El merge siempre es tuyo.
 
 Convenciones del repo:
 
