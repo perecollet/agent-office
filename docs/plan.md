@@ -34,7 +34,7 @@ Un único servicio Spring Boot hexagonal recibe los eventos de los hooks, los gu
 
 Recorrido de un evento:
 
-1. El hook global (`agent-office-hook.sh`, asíncrono) recorta el evento y lo envía con la API key del usuario.
+1. El hook global (`agent-office-hook.sh`, asíncrono) recorta el evento, le añade un id único, la hora (`occurred_at`) y el proyecto, y lo envía con la API key del usuario. Los envíos pueden llegar desordenados: el orden lo da `occurred_at`.
 2. `POST /api/ingest` valida la key, la resuelve a un usuario y rechaza lo que no tenga el formato esperado.
 3. El caso de uso `RecordEvent` normaliza el evento, lo guarda (idempotente por id) y actualiza la sesión.
 4. `OfficeState` (dominio) decide el estado del orquestador, la sala de cada agente y los bocadillos.
@@ -81,7 +81,7 @@ docs/adr/            decisiones de arquitectura
 | PreToolUse de otra herramienta | Bocadillo con herramienta y resumen sobre quien la usa |
 | Notification de permiso | Alerta amarilla en el despacho; empieza a contar el tiempo esperándote |
 | PostToolUseFailure | Bocadillo en rojo; suma un fallo |
-| SubagentStop | El agente pasa por el despacho y vuelve a la cafetería |
+| SubagentStop | El agente pasa por el despacho y vuelve a la cafetería. Con `agent_type` vacío se ignora: es un agente interno de Claude Code, sin SubagentStart |
 | PreCompact | Suma una compactación |
 | Stop | El orquestador queda esperando tu siguiente mensaje |
 | SessionEnd | La oficina se cierra y pasa al histórico |
@@ -230,9 +230,10 @@ El mayor riesgo es el formato real de los hooks: por eso el hito 1 captura paylo
 | Riesgo | Mitigación | Cuándo se valida |
 | --- | --- | --- |
 | Los campos de los hooks cambian entre versiones de Claude Code | Adaptador de entrada tolerante (ignora campos desconocidos) y tests con fixtures reales | Hito 1 |
-| Las herramientas usadas dentro de un subagente podrían no traer `agent_id` | Comprobarlo con los fixtures; si no viene, atribuir por ventana entre SubagentStart y SubagentStop | Hito 1 |
+| Las herramientas usadas dentro de un subagente podrían no traer `agent_id` | Resuelto: los fixtures confirman que traen `agent_id` y `agent_type` (Claude Code 2.1.351) | Validado en el hito 1 |
 | Los tokens no vienen en los hooks | El hook los lee del transcript local; el coste se marca como estimado | Hito 5 |
-| Remote Control desde el móvil | Confirmar que los hooks se disparan igual en el portátil | Hito 1 |
+| Remote Control desde el móvil | Los hooks se disparan en una sesión de Remote Control. Falta confirmarlo desde el móvil y para SessionStart, SessionEnd, Notification y PreCompact | Hito 1 (parcial) |
+| `claude -p` puede terminar antes de enviar su último `Stop` | El estado no puede depender solo de `Stop`: SessionEnd también cierra el turno | Hito 3 |
 | Portátil fuera de casa sin WireGuard: eventos perdidos | v1 lo asume; v2 puede guardar eventos en local y reenviarlos | Hito 1 (documentar) |
 | Consumo del plan Pro en modo autónomo | Implementer y reviewer con Sonnet, revisión con Opus solo al cerrar cada hito, `/loop` solo mientras trabajas | Hito 3 |
 | El front isométrico se come el proyecto | Asientos y pasillos fijos, 2 direcciones, sin motor de juego; el estado se calcula en el backend | Hito 4 |
