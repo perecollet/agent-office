@@ -15,9 +15,11 @@ import org.springframework.context.annotation.Import;
  */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
-@SpringBootTest
+@SpringBootTest(properties = "agent-office.ingest.api-key=" + IntegrationTest.API_KEY)
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {
+
+	String API_KEY = "test-key";
 
 }
