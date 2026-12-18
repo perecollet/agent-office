@@ -53,4 +53,5 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
       # The same build again: everything comes from the cache, so the image pushed is the one tested.
-      - run: docker buildx build --builder publish --push --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest" --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+      # No provenance: it would publish the GitHub event, with the emails of the commit authors.
+      - run: docker buildx build --builder publish --push --provenance=false --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest" --label "org.opencontainers.image.revision=$GITHUB_SHA" .
