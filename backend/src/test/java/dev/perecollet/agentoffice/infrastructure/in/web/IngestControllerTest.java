@@ -16,10 +16,12 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.application.RecordEvent;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.domain.model.ToolUse;
+import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -30,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -39,6 +42,7 @@ import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 @WebMvcTest(controllers = IngestController.class, properties = "agent-office.ingest.api-key=" + IngestControllerTest.KEY)
+@Import(SecurityConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class IngestControllerTest {
 
@@ -55,6 +59,9 @@ class IngestControllerTest {
 
 	@MockitoBean
 	private RecordEvent recordEvent;
+
+	@MockitoBean
+	private LogIn logIn;
 
 	@ParameterizedTest
 	@MethodSource("fixtures")

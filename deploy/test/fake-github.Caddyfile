@@ -1,0 +1,6 @@
+# The two endpoints of GitHub that the login uses, with the answers that a login of `tester` gets.
+:80 {
+	header Content-Type application/json
+	respond /login/oauth/access_token `{"access_token":"fake","token_type":"bearer"}`
+	respond /user `{"id":1,"login":"tester"}`
+}

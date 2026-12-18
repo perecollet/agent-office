@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
-/** Open to anyone who can reach the server until the login of milestone 2. */
+/** Every logged in user sees the same sessions until the data is split by owner. */
 @RestController
 @RequestMapping("/api/sessions")
 class SessionController {
