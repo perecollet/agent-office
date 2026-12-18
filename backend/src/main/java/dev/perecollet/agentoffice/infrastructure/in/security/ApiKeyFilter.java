@@ -18,7 +18,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Checks the single API key of the configuration. Keys per user come in milestone 2. */
 @Component
-@FilterRegistration(urlPatterns = "/api/ingest")
+@FilterRegistration(urlPatterns = "/api/ingest", order = 0)
 public class ApiKeyFilter extends OncePerRequestFilter {
 
 	/** Request attribute with the {@link OwnerId} of the key. */

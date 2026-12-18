@@ -1,11 +1,14 @@
 package dev.perecollet.agentoffice.infrastructure.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -145,6 +148,30 @@ class IngestControllerTest {
 		assertThat(output).doesNotContain(SECRET).doesNotContain(KEY);
 	}
 
+	@Test
+	void accepts_a_body_of_exactly_the_limit_and_rejects_one_byte_more(CapturedOutput output) {
+		assertThat(post(paddedTo(65536, "Stop.json"), KEY)).hasStatus(HttpStatus.ACCEPTED);
+		verify(recordEvent).execute(eq(OwnerId.SINGLE), any(HookEvent.class));
+		clearInvocations(recordEvent);
+
+		assertThat(post(paddedTo(65537, "Stop.json"), KEY)).hasStatus(HttpStatus.PAYLOAD_TOO_LARGE).body().isEmpty();
+
+		verifyNoInteractions(recordEvent);
+		assertThat(output).doesNotContain(SECRET);
+	}
+
+	@Test
+	void checks_the_key_before_the_size_of_the_body(CapturedOutput output) {
+		String body = paddedTo(65537, "Stop.json");
+
+		assertThat(mvc.post().uri("/api/ingest").contentType(MediaType.APPLICATION_JSON).content(body))
+			.hasStatus(HttpStatus.UNAUTHORIZED).body().isEmpty();
+		assertThat(post(body, "wrong-key")).hasStatus(HttpStatus.UNAUTHORIZED).body().isEmpty();
+
+		verifyNoInteractions(recordEvent);
+		assertThat(output).doesNotContain(SECRET);
+	}
+
 	static Stream<String> fixtures() throws IOException {
 		try (Stream<Path> files = Files.list(FIXTURES)) {
 			return files.map(file -> file.getFileName().toString()).sorted().toList().stream();
@@ -157,6 +184,15 @@ class IngestControllerTest {
 			.put("event_id", EVENT_ID)
 			.put("occurred_at", "2026-12-17T10:00:00.123Z")
 			.put("project", "agent-office");
+	}
+
+	/** A valid event with an ignored field that pads the serialized body to exactly this many bytes. */
+	private String paddedTo(int bytes, String fixture) {
+		ObjectNode event = event(fixture).put("prompt", SECRET).put("padding", "");
+		int missing = bytes - event.toString().getBytes(StandardCharsets.UTF_8).length;
+		String body = event.put("padding", "x".repeat(missing)).toString();
+		assertThat(body.getBytes(StandardCharsets.UTF_8)).hasSize(bytes);
+		return body;
 	}
 
 	private MvcTestResult post(ObjectNode event) {

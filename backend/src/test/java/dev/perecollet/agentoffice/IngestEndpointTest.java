@@ -2,6 +2,12 @@ package dev.perecollet.agentoffice;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.io.ByteArrayInputStream;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -10,6 +16,7 @@ import dev.perecollet.agentoffice.domain.model.StoredEvent;
 import dev.perecollet.agentoffice.domain.port.EventStore;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,6 +26,9 @@ import tools.jackson.databind.node.ObjectNode;
 
 @IntegrationTest
 class IngestEndpointTest {
+
+	@LocalServerPort
+	private int port;
 
 	@Autowired
 	private MockMvcTester mvc;
@@ -62,9 +72,40 @@ class IngestEndpointTest {
 	}
 
 	@Test
+	void limits_the_size_of_a_chunked_body() throws Exception {
+		assertThat(postChunked(paddedTo(65536))).isEqualTo(202);
+		assertThat(postChunked(paddedTo(65537))).isEqualTo(413);
+	}
+
+	@Test
 	void rejects_a_request_without_the_key() {
 		assertThat(mvc.post().uri("/api/ingest").contentType(MediaType.APPLICATION_JSON).content("{}"))
 			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	/** A valid event with an ignored field that pads the serialized body to exactly this many bytes. */
+	private String paddedTo(int bytes) {
+		ObjectNode event = ((ObjectNode) new JsonMapper().readTree(Path.of("../hooks/fixtures/Stop.json")))
+			.put("event_id", UUID.randomUUID().toString())
+			.put("occurred_at", "2026-12-17T10:00:00.123Z")
+			.put("project", "agent-office")
+			.put("padding", "");
+		int missing = bytes - event.toString().getBytes(StandardCharsets.UTF_8).length;
+		String body = event.put("padding", "x".repeat(missing)).toString();
+		assertThat(body.getBytes(StandardCharsets.UTF_8)).hasSize(bytes);
+		return body;
+	}
+
+	/** Sends the body with HTTP/1.1 chunked encoding (no Content-Length) and returns the status. */
+	private int postChunked(String body) throws Exception {
+		HttpRequest request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/ingest"))
+			.version(HttpClient.Version.HTTP_1_1)
+			.header("X-API-Key", IntegrationTest.API_KEY)
+			.header("Content-Type", "application/json")
+			.POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body.getBytes(StandardCharsets.UTF_8))))
+			.build();
+		return HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build()
+			.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
 	}
 
 }
