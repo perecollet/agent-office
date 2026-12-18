@@ -1,0 +1,12 @@
+# Allow list: only the two projects go into the build context.
+*
+!backend
+!frontend
+
+# Build output and local files inside them. A .env must never reach an image.
+**/target
+**/node_modules
+**/dist
+**/.env
+**/.env.*
+backend/src/main/resources/static

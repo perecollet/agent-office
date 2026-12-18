@@ -1,0 +1,64 @@
+# Runs on its own or through `include` from the compose file of the homelab. Needs the external network proxy-nw,
+# where Caddy lives. Nothing is published on the host: Caddy is the only way in.
+name: agent-office
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: '3'
+
+services:
+  agent-office:
+    image: ghcr.io/perecollet/agent-office:${AGENT_OFFICE_TAG:-latest}
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://agent-office-db:5432/agentoffice
+      SPRING_DATASOURCE_USERNAME: agentoffice
+      SPRING_DATASOURCE_PASSWORD: ${AGENT_OFFICE_DB_PASSWORD:?AGENT_OFFICE_DB_PASSWORD is required, see deploy/.env.example}
+      AGENT_OFFICE_API_KEY: ${AGENT_OFFICE_API_KEY:?AGENT_OFFICE_API_KEY is required, see deploy/.env.example}
+    networks: [agent-office-db, proxy-nw]
+    depends_on:
+      agent-office-db:
+        condition: service_healthy
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ['no-new-privileges:true']
+    cap_drop: [ALL]
+    healthcheck:
+      # Liveness, not /actuator/health: that one includes the database and would restart the app when it blips.
+      test: ['CMD', 'wget', '-q', '-O', '/dev/null', 'http://127.0.0.1:8080/actuator/health/liveness']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 5s
+    logging: *logging
+
+  agent-office-db:
+    image: postgres:18-alpine # keep in sync with backend/compose.yaml
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: agentoffice
+      POSTGRES_USER: agentoffice
+      POSTGRES_PASSWORD: ${AGENT_OFFICE_DB_PASSWORD:?AGENT_OFFICE_DB_PASSWORD is required, see deploy/.env.example}
+    networks: [agent-office-db]
+    volumes:
+      - agent-office-db:/var/lib/postgresql
+    security_opt: ['no-new-privileges:true']
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U agentoffice -d agentoffice']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+networks:
+  # Not called `db`: with `include`, a network of the same name in another project would be merged with this one.
+  agent-office-db:
+    internal: true
+  proxy-nw:
+    external: true
+
+volumes:
+  agent-office-db:
