@@ -17,7 +17,8 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
-		properties = "agent-office.ingest.api-key=" + IntegrationTest.API_KEY)
+		properties = { "agent-office.ingest.api-key=" + IntegrationTest.API_KEY,
+				"spring.web.resources.static-locations=classpath:/test-static/" })
 @AutoConfigureMockMvc
 @Import(TestcontainersConfiguration.class)
 public @interface IntegrationTest {
