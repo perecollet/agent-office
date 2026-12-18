@@ -54,6 +54,8 @@ docker compose pull agent-office
 docker compose up -d --wait agent-office
 ```
 
+A browser that opened the page before the fix for issue #31 may keep showing the old version. It needs one hard reload (Ctrl+Shift+R, or Cmd+Shift+R on a Mac). After that it picks up every update by itself.
+
 ## Roll back
 
 Set `AGENT_OFFICE_TAG=<full commit sha>` in `.env` and run `docker compose up -d --wait agent-office`. Flyway migrations are not undone, so the old version runs on the new schema. If it does not start, restore the backup taken before the update. The database is recreated, so that the schema and the Flyway history go back together:

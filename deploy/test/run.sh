@@ -69,6 +69,28 @@ no_env_file() {
   files=$(docker run --rm --user 0 --entrypoint find "$image" / -xdev -name '.env*') || return 1
   [ -z "$files" ]
 }
+# Header names are lowercase over HTTP/2 and curl keeps the \r of each line.
+header() { # name, curl arguments...
+  local name=$1
+  shift
+  office -o /dev/null -D - "$@" | tr -d '\r' | grep -i "^$name:" | cut -d' ' -f2-
+}
+etag_of() { header etag "$url$1"; }
+is_cached_forever() { [ "$(header cache-control "$url$1")" = "max-age=31536000, public, immutable" ]; }
+# A page that is not revalidated by date and answers 304 to its own ETag only.
+page_is_revalidated() { # path
+  local etag
+  etag=$(etag_of "$1")
+  [ -n "$etag" ] &&
+    [ "$(header cache-control "$url$1")" = no-cache ] &&
+    [ -z "$(header last-modified "$url$1")" ] &&
+    status_is 200 office -o /dev/null -w '%{http_code}' -H 'If-Modified-Since: Fri, 01 Feb 1980 00:00:00 GMT' "$url$1" &&
+    status_is 304 office -o /dev/null -w '%{http_code}' -H "If-None-Match: $etag" "$url$1" &&
+    status_is 200 office -o /dev/null -w '%{http_code}' -H 'If-None-Match: "another"' "$url$1"
+}
+is_missing_without_cache() { # path
+  status_is 404 office -o /dev/null -w '%{http_code}' "$url$1" && [ -z "$(header cache-control "$url$1")" ]
+}
 events() { office "$url/api/sessions/$session/events" | jq length; }
 
 echo "# Image"
@@ -94,6 +116,12 @@ check "Postgres is only on an internal network" db_is_internal
 
 echo "# Through Caddy"
 check "the page is served" test "$(office "$url/" | grep -c '<div id="app">')" -ge 1
+asset=$(office "$url/" | grep -o '/assets/[^"]*\.js' | head -n1)
+check "the page is revalidated by its content" page_is_revalidated /
+check "index.html is revalidated by its content" page_is_revalidated /index.html
+check "the page names an asset" bash -c '[ -n "$1" ]' _ "$asset"
+check "an asset is kept for a year as immutable" is_cached_forever "$asset"
+check "a missing asset answers 404 without Cache-Control" is_missing_without_cache /assets/missing-abc123.js
 check "/api/version answers 200" status_is 200 office -o /dev/null -w '%{http_code}' "$url/api/version"
 check "an address that is not allowed gets 403" bash -c "docker run --rm --network $proxy_network --entrypoint wget caddy:2-alpine \
   --no-check-certificate -S -O /dev/null https://$host/ 2>&1 | grep -q 'HTTP/1.1 403'"
