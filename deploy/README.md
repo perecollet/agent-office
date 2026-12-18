@@ -1,6 +1,6 @@
 # Deployment
 
-agent-office runs as two containers (the app and Postgres) behind the Caddy of the homelab. CI publishes `ghcr.io/perecollet/agent-office` with two tags: `latest` and the full commit sha. Nothing is published on the host: Caddy is the only way in, at `https://office.perecollet.dev`, and only from the LAN and WireGuard.
+agent-office runs as two containers (the app and Postgres) behind the Caddy of the homelab. CI publishes `ghcr.io/perecollet/agent-office`, a public package that needs no token to pull, with two tags: `latest` and the full commit sha. Nothing is published on the host: Caddy is the only way in, at `https://office.perecollet.dev`, and only from the LAN and WireGuard.
 
 Run the `docker compose` commands from this directory, or `include` `deploy/compose.yaml` from the compose file of the homelab. Pick one and keep it: the project name is part of the volume name, so switching later starts with an empty database.
 
@@ -8,17 +8,16 @@ Run the `docker compose` commands from this directory, or `include` `deploy/comp
 
 Needs Docker with Compose, the external network `proxy-nw` and a Caddy container called `caddy` on it. Always name the service (`agent-office`) in `docker compose` commands: with `include`, a bare `pull` or `up` would act on the whole homelab. The database starts through `depends_on`.
 
-1. The package does not exist until the workflow publishes from `main` for the first time, so this step and the pull come after the first merge. Then make it public, once and by hand: GitHub, the package `agent-office`, Package settings, Change visibility. It is born private even if the repository is public, and **making it public cannot be undone**. Then the server needs no token to pull it.
-2. Create the settings:
+1. Create the settings:
 
    ```bash
    cp .env.example .env && chmod 600 .env
    openssl rand -hex 32   # once for the database password and once for the API key, then edit .env
    ```
 
-3. Start it: `docker compose up -d --wait agent-office`. It does not start without the password and the key.
-4. Point `office.perecollet.dev` at the NucBox in the DNS of the LAN. Do not create a public record. WireGuard clients must resolve it too, so they have to use the DNS of the LAN.
-5. Add the site block to the Caddyfile of the homelab and reload. Run this from the root of the homelab repository, with this repository cloned inside it as `agent-office/`. The file is mounted as a single file, so **append with `cat`**: an editor that replaces the file leaves the container with the old one, and then it must be restarted (`docker restart caddy`).
+2. Start it: `docker compose up -d --wait agent-office`. It does not start without the password and the key.
+3. Point `office.perecollet.dev` at the NucBox in the DNS of the LAN. Do not create a public record. WireGuard clients must resolve it too, so they have to use the DNS of the LAN.
+4. Add the site block to the Caddyfile of the homelab and reload. Run this from the root of the homelab repository, with this repository cloned inside it as `agent-office/`. The file is mounted as a single file, so **append with `cat`**: an editor that replaces the file leaves the container with the old one, and then it must be restarted (`docker restart caddy`).
 
    ```bash
    cat agent-office/deploy/Caddyfile >> caddy/Caddyfile
@@ -37,7 +36,7 @@ Do not add `office.perecollet.dev` to the `:2080` listener of Caddy or to the ho
 
 ## Try a branch before merging
 
-GHCR has no image yet, so build one and name it with a tag of your own. It needs the `.env` of step 2 and, to see it in the browser, the DNS and Caddy steps:
+GHCR only has the images of `main`, so build one and name it with a tag of your own. It needs the `.env` of step 1 and, to see it in the browser, the DNS and Caddy steps:
 
 ```bash
 docker build -t ghcr.io/perecollet/agent-office:pr-17 .          # from the root of the repository
