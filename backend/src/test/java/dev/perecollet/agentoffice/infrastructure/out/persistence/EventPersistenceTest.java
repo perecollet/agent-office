@@ -108,6 +108,37 @@ class EventPersistenceTest {
 	}
 
 	@Test
+	void does_not_list_a_session_with_only_session_end_events() {
+		HookEvent first = event("SessionEnd", TIME);
+		HookEvent second = event("SessionEnd", TIME.plusMillis(1));
+		recordEvent.execute(owner, first);
+		recordEvent.execute(owner, second);
+
+		assertThat(sessions.findAll(owner)).isEmpty();
+		assertThat(stored("session")).containsExactly(first, second);
+	}
+
+	@Test
+	void lists_a_session_as_ended_when_its_session_end_arrived_first() {
+		recordEvent.execute(owner, event("SessionEnd", TIME));
+		assertThat(sessions.findAll(owner)).isEmpty();
+
+		recordEvent.execute(owner, event("UserPromptSubmit", TIME.minusMillis(1)));
+
+		assertThat(sessions.findAll(owner)).singleElement()
+			.extracting(Session::id, Session::state)
+			.containsExactly("session", SessionState.ENDED);
+	}
+
+	@Test
+	void lists_a_session_without_session_start() {
+		recordEvent.execute(owner, event("UserPromptSubmit", TIME));
+		recordEvent.execute(owner, event("SessionEnd", TIME.plusMillis(1)));
+
+		assertThat(sessions.findAll(owner)).extracting(Session::id).containsExactly("session");
+	}
+
+	@Test
 	void stores_a_repeated_event_once() {
 		HookEvent event = event("Stop", TIME);
 
