@@ -125,9 +125,8 @@ class EventPersistenceTest {
 
 		recordEvent.execute(owner, event("UserPromptSubmit", TIME.minusMillis(1)));
 
-		assertThat(sessions.findAll(owner)).singleElement()
-			.extracting(Session::id, Session::state)
-			.containsExactly("session", SessionState.ENDED);
+		assertThat(sessions.findAll(owner)).containsExactly(new Session(new Project(owner, "project"), "session",
+				SessionState.ENDED, TIME.minusMillis(1), TIME));
 	}
 
 	@Test
