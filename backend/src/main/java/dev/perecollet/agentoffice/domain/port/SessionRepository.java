@@ -8,7 +8,7 @@ import dev.perecollet.agentoffice.domain.model.Session;
 
 public interface SessionRepository {
 
-	/** The most recently started first. */
+	/** The most recently started first. Leaves out the sessions whose only events are {@code SessionEnd}. */
 	List<Session> findAll(OwnerId owner);
 
 	boolean exists(OwnerId owner, String sessionId);

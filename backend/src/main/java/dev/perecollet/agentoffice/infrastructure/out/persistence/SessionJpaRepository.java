@@ -16,6 +16,7 @@ interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
 	@Query("""
 			select s from SessionEntity s join fetch s.project
 			where s.ownerId = :ownerId
+			and exists (select 1 from EventEntity e where e.session = s and e.type <> 'SessionEnd')
 			order by s.startedAt desc, s.id desc
 			""")
 	List<SessionEntity> findAll(UUID ownerId);
