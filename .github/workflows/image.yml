@@ -24,7 +24,7 @@ jobs:
       - run: docker build --tag agent-office:test --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - run: deploy/test/run.sh agent-office:test
 
-  # Tests the image and then pushes that same image, so what is published is what was tested.
+  # Tests the image and then publishes it from the cache of the same build, so what is published is what was tested.
   publish:
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
@@ -42,13 +42,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: docker build --tag "$IMAGE:$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" .
+      # Do not push with `docker push`: the Docker of the runner has preloaded ghcr.io/github/* images that share
+      # base layers with ours, and the push mounts them from those repositories, which GHCR rejects with `denied`.
+      # A builder of its own only knows what its build downloads.
+      - run: docker buildx create --name publish --driver docker-container
+      - run: docker buildx build --builder publish --load --tag "$IMAGE:$GITHUB_SHA" --label "org.opencontainers.image.revision=$GITHUB_SHA" .
       - run: deploy/test/run.sh "$IMAGE:$GITHUB_SHA"
       - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: echo "$GITHUB_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
-      - run: |
-          docker tag "$IMAGE:$GITHUB_SHA" "$IMAGE:latest"
-          docker push "$IMAGE:$GITHUB_SHA"
-          docker push "$IMAGE:latest"
+      # The same build again: everything comes from the cache, so the image pushed is the one tested.
+      - run: docker buildx build --builder publish --push --tag "$IMAGE:$GITHUB_SHA" --tag "$IMAGE:latest" --label "org.opencontainers.image.revision=$GITHUB_SHA" .
