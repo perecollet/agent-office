@@ -8,5 +8,6 @@ spring:
 agent-office:
   ingest:
     api-key: ${AGENT_OFFICE_API_KEY:} # without it, every event gets 401
+    max-body-size: 64KB # a bigger body gets 413 without being read in full
   stream:
     keep-alive: 15s # lower than the idle timeout of any proxy in front
