@@ -48,7 +48,7 @@ backend/src/main/java/dev/perecollet/agentoffice/
   domain/            solo JDK: sin Spring, JPA ni Lombok
     model/           modelo y reglas
     port/            puertos de salida (interfaces)
-  application/       casos de uso: GetAppVersion, RecordEvent, GetOfficeSnapshot, StreamOffice, ComputeMetrics, ManageApiKeys
+  application/       casos de uso: GetAppVersion, RecordEvent, ListSessions, GetOfficeSnapshot, StreamOffice, ComputeMetrics, y uno por acción sobre las API keys
   infrastructure/
     in/web/          ingest, snapshot, SSE, API de métricas y de API keys
     in/security/     OAuth2 con GitHub, filtro de API key
@@ -175,6 +175,10 @@ Demo: entras con GitHub, generas tu API key y los hooks envían con ella. Un usu
 | 2.3 | Tenant isolation in queries and SSE, with tests that try to cross users | backend | normal |
 | 2.4 | Secure cookies, CSRF, security headers | backend | normal |
 | 2.5 | Login page and API key screen | frontend | normal |
+| 2.6 | Fix the browser cache keeping an old version of the page | backend | normal |
+| 2.7 | Hide sessions that only have a `SessionEnd` event | backend | normal |
+
+Las 2.6 y 2.7 son fallos encontrados en la revisión del hito 1 y no dependen de ninguna otra. Orden: 2.6 y 2.7, 2.1, 2.4, 2.2, 2.3 y 2.5. La 2.4 va antes que la 2.2 porque crear y revocar keys necesita el token CSRF.
 
 ### Hito 3 — Estado de la oficina (empieza el modo autónomo)
 
