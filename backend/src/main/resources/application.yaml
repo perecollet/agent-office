@@ -5,7 +5,30 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate # Flyway owns the schema
+  security:
+    oauth2:
+      client:
+        registration:
+          github:
+            # Not empty, or Spring does not start. Without the real values only the login fails.
+            client-id: ${AGENT_OFFICE_GITHUB_CLIENT_ID:not-set}
+            client-secret: ${AGENT_OFFICE_GITHUB_CLIENT_SECRET:not-set}
+            provider: githubpublic
+            authorization-grant-type: authorization_code
+            redirect-uri: "{baseUrl}/login/oauth2/code/{registrationId}"
+        provider:
+          # Not the github of Spring: that one asks for the scope read:user, and an empty scope does not remove it.
+          # The public profile needs no scope.
+          githubpublic:
+            authorization-uri: https://github.com/login/oauth/authorize
+            token-uri: https://github.com/login/oauth/access_token
+            user-info-uri: https://api.github.com/user
+            user-name-attribute: id
+server:
+  forward-headers-strategy: native # the app gets plain http from the proxy, but the callback url must be https
 agent-office:
+  login:
+    allowed: ${AGENT_OFFICE_ALLOWED_LOGINS:} # without it, nobody can log in
   ingest:
     api-key: ${AGENT_OFFICE_API_KEY:} # without it, every event gets 401
     max-body-size: 64KB # a bigger body gets 413 without being read in full

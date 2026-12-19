@@ -12,30 +12,46 @@ import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Uses a real connection, because MockMvc neither sends the headers nor closes like a browser does. */
 @IntegrationTest
+@ExtendWith(OutputCaptureExtension.class)
 @Timeout(30)
 class SessionStreamTest {
 
 	private final JsonMapper json = new JsonMapper();
 
-	private final HttpClient http = HttpClient.newHttpClient();
-
 	private final String session = UUID.randomUUID().toString();
 
 	@LocalServerPort
 	private int port;
+
+	private TestBrowser browser;
+
+	private HttpClient http;
+
+	@BeforeEach
+	void log_in() throws Exception {
+		browser = new TestBrowser(port);
+		http = browser.http();
+		assertThat(browser.login(ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE) + ".alice")
+			.statusCode()).isEqualTo(302);
+	}
 
 	@AfterEach
 	void disconnect() {
@@ -71,6 +87,22 @@ class SessionStreamTest {
 			String live = ingest(session, "2026-12-17T10:00:07.000Z");
 			assertThat(connection.next().eventId()).isEqualTo(live);
 		}
+	}
+
+	@Test
+	void closing_a_stream_after_the_logout_leaves_no_security_error(CapturedOutput output) throws Exception {
+		ingest(session, "2026-12-17T10:00:00.000Z");
+		try (Connection connection = open("", null)) {
+			assertThat(browser.post("/logout").statusCode()).isEqualTo(204);
+		}
+
+		// The server notices that the client is gone when it writes, so it needs a few events.
+		for (int i = 0; i < 3; i++) {
+			ingest(session, "2026-12-17T10:00:0" + (i + 1) + ".000Z");
+			Thread.sleep(200);
+		}
+
+		assertThat(output).doesNotContain("AuthorizationDeniedException").doesNotContain("AccessDeniedException");
 	}
 
 	@Test

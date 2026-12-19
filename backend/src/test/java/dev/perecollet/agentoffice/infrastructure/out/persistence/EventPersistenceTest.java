@@ -24,11 +24,12 @@ import dev.perecollet.agentoffice.domain.model.ToolUse;
 import dev.perecollet.agentoffice.domain.port.EventStore;
 import dev.perecollet.agentoffice.domain.port.ProjectRepository;
 import dev.perecollet.agentoffice.domain.port.SessionRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-/** The database is shared with the other tests, so each test has its own owner. */
+/** The database is shared with the other tests, so each test has its own owner, who must be a user. */
 @IntegrationTest
 class EventPersistenceTest {
 
@@ -50,6 +51,11 @@ class EventPersistenceTest {
 
 	@Autowired
 	private JdbcTemplate jdbc;
+
+	@BeforeEach
+	void create_the_owner() {
+		addUser(owner);
+	}
 
 	@Test
 	void reads_back_an_event_with_all_its_fields() {
@@ -175,6 +181,7 @@ class EventPersistenceTest {
 	@Test
 	void separates_the_data_of_each_owner() {
 		OwnerId other = new OwnerId(UUID.randomUUID());
+		addUser(other);
 		HookEvent event = event("Stop", TIME);
 		recordEvent.execute(owner, event);
 
@@ -209,6 +216,10 @@ class EventPersistenceTest {
 		assertThat(stored("session")).containsExactlyElementsOf(sent);
 		assertThat(count("sessions")).isEqualTo(1);
 		assertThat(sessions.findForUpdate(owner, "session")).get().extracting(Session::startedAt).isEqualTo(TIME);
+	}
+
+	private void addUser(OwnerId user) {
+		jdbc.update("insert into users (id) values (?)", user.value());
 	}
 
 	private List<HookEvent> stored(String sessionId) {

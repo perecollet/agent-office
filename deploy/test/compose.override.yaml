@@ -1,9 +1,21 @@
 # Test-only changes on top of deploy/compose.yaml: the image under test, a proxy network of its own
-# (never the real proxy-nw, where an `agent-office` alias would receive production traffic) and a Caddy.
+# (never the real proxy-nw, where an `agent-office` alias would receive production traffic), a Caddy, and a second
+# Caddy that stands in for GitHub.
 services:
   agent-office:
     image: ${TEST_IMAGE:?set by run.sh}
     pull_policy: never
+    environment:
+      # The environment variables of Spring have no dashes: tokenUri is token-uri.
+      SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GITHUBPUBLIC_TOKENURI: http://fake-github/login/oauth/access_token
+      SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_GITHUBPUBLIC_USERINFOURI: http://fake-github/user
+    depends_on:
+      - fake-github
+  fake-github:
+    image: caddy:2-alpine
+    volumes:
+      - ${TEST_GITHUB_CADDYFILE:?set by run.sh}:/etc/caddy/Caddyfile:ro
+    networks: [proxy-nw]
   caddy:
     image: caddy:2-alpine
     ports:

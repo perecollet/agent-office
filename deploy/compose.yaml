@@ -17,6 +17,9 @@ services:
       SPRING_DATASOURCE_USERNAME: agentoffice
       SPRING_DATASOURCE_PASSWORD: ${AGENT_OFFICE_DB_PASSWORD:?AGENT_OFFICE_DB_PASSWORD is required, see deploy/.env.example}
       AGENT_OFFICE_API_KEY: ${AGENT_OFFICE_API_KEY:?AGENT_OFFICE_API_KEY is required, see deploy/.env.example}
+      AGENT_OFFICE_GITHUB_CLIENT_ID: ${AGENT_OFFICE_GITHUB_CLIENT_ID:?AGENT_OFFICE_GITHUB_CLIENT_ID is required, see deploy/.env.example}
+      AGENT_OFFICE_GITHUB_CLIENT_SECRET: ${AGENT_OFFICE_GITHUB_CLIENT_SECRET:?AGENT_OFFICE_GITHUB_CLIENT_SECRET is required, see deploy/.env.example}
+      AGENT_OFFICE_ALLOWED_LOGINS: ${AGENT_OFFICE_ALLOWED_LOGINS:?AGENT_OFFICE_ALLOWED_LOGINS is required, see deploy/.env.example}
     networks: [agent-office-db, proxy-nw]
     depends_on:
       agent-office-db:

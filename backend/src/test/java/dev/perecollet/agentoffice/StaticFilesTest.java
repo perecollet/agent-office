@@ -84,11 +84,12 @@ class StaticFilesTest {
 	}
 
 	@Test
-	void a_missing_asset_answers_404_without_cache_headers() throws Exception {
+	void a_missing_asset_answers_404_and_is_not_cached() throws Exception {
 		HttpResponse<String> response = get("/assets/missing-abc123.js");
 
 		assertThat(response.statusCode()).isEqualTo(404);
-		assertThat(response.headers().firstValue("Cache-Control")).isEmpty();
+		assertThat(response.headers().firstValue("Cache-Control")).hasValueSatisfying(
+				value -> assertThat(value).contains("no-store"));
 		assertThat(response.headers().firstValue("Last-Modified")).isEmpty();
 	}
 

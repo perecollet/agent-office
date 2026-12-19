@@ -8,14 +8,16 @@ Run the `docker compose` commands from this directory, or `include` `deploy/comp
 
 Needs Docker with Compose, the external network `proxy-nw` and a Caddy container called `caddy` on it. Always name the service (`agent-office`) in `docker compose` commands: with `include`, a bare `pull` or `up` would act on the whole homelab. The database starts through `depends_on`.
 
-1. Create the settings:
+1. Create the OAuth app of GitHub for this deployment (see [Login with GitHub](#login-with-github)) and the settings:
 
    ```bash
    cp .env.example .env && chmod 600 .env
    openssl rand -hex 32   # once for the database password and once for the API key, then edit .env
    ```
 
-2. Start it: `docker compose up -d --wait agent-office`. It does not start without the password and the key.
+   Also set the client id and the client secret of the OAuth app, and the allowlist: only the GitHub login of the owner of the data that exists now.
+
+2. Start it: `docker compose up -d --wait agent-office`. It does not start without the password, the key, the client id and secret, and the allowlist.
 3. Point `office.perecollet.dev` at the NucBox in the DNS of the LAN. Do not create a public record. WireGuard clients must resolve it too, so they have to use the DNS of the LAN.
 4. Add the site block to the Caddyfile of the homelab and reload. Run this from the root of the homelab repository, with this repository cloned inside it as `agent-office/`. The file is mounted as a single file, so **append with `cat`**: an editor that replaces the file leaves the container with the old one, and then it must be restarted (`docker restart caddy`).
 
@@ -25,7 +27,30 @@ Needs Docker with Compose, the external network `proxy-nw` and a Caddy container
    docker exec caddy caddy reload --config /etc/caddy/Caddyfile
    ```
 
-Do not add `office.perecollet.dev` to the `:2080` listener of Caddy or to the hostnames of the Cloudflare Tunnel. The page has no login until milestone 2: anyone who reaches it sees every session.
+Do not add `office.perecollet.dev` to the `:2080` listener of Caddy or to the hostnames of the Cloudflare Tunnel. The service is still not ready to be opened to the internet: it has no login page yet, every allowed user sees the same sessions, and there are no security headers.
+
+## Login with GitHub
+
+The browser logs in with a GitHub OAuth app and keeps a normal server session. The hook keeps using its API key.
+
+1. In GitHub, go to Settings, Developer settings, OAuth Apps, New OAuth App, and create one for the deployment:
+   - Homepage URL: `https://office.perecollet.dev`
+   - Authorization callback URL: `https://office.perecollet.dev/login/oauth2/code/github`
+2. Generate a client secret, and put it and the client id in `.env` as `AGENT_OFFICE_GITHUB_CLIENT_ID` and `AGENT_OFFICE_GITHUB_CLIENT_SECRET`. GitHub shows the secret once.
+3. Put the allowlist in `AGENT_OFFICE_ALLOWED_LOGINS`, GitHub logins separated by commas and compared ignoring case.
+   - **For the first login, only the owner of the data that exists now.** The first user who logs in keeps everything recorded so far, and the events that arrive until then.
+   - Keep a single login for now. Every allowed user sees the same sessions until each one sees only their own.
+   - The list goes by name. If someone changes their login on GitHub, another person can register the old name and get in: update the list when that happens.
+4. There is no login page yet. Open `https://office.perecollet.dev/oauth2/authorization/github` by hand. After the login the page opens, and `/?login=denied` or `/?login=failed` come back if the user is not on the allowlist or the login failed.
+5. Restarting the server closes every session: log in again.
+
+For local development create a second OAuth app with the callback `http://localhost:8080/login/oauth2/code/github`, and run the backend with its values:
+
+```bash
+AGENT_OFFICE_GITHUB_CLIENT_ID=... AGENT_OFFICE_GITHUB_CLIENT_SECRET=... AGENT_OFFICE_ALLOWED_LOGINS=<your login> ./mvnw spring-boot:run   # from backend/
+```
+
+Without them the backend starts anyway and the login fails.
 
 ## Check it
 
@@ -56,6 +81,8 @@ docker compose up -d --wait agent-office
 
 A browser that opened the page before the fix for issue #31 may keep showing the old version. It needs one hard reload (Ctrl+Shift+R, or Cmd+Shift+R on a Mac). After that it picks up every update by itself.
 
+The first update with the login needs the three new settings in `.env` before `up`, or compose refuses to start: follow [Login with GitHub](#login-with-github). Everyone is logged out when the app restarts.
+
 ## Roll back
 
 Set `AGENT_OFFICE_TAG=<full commit sha>` in `.env` and run `docker compose up -d --wait agent-office`. Flyway migrations are not undone, so the old version runs on the new schema. If it does not start, restore the backup taken before the update. The database is recreated, so that the schema and the Flyway history go back together:
@@ -84,4 +111,4 @@ In the `env` block of `~/.claude/settings.json`, as described in [hooks/README.m
 
 ## Tests
 
-`deploy/test/run.sh <image>` runs the image with this compose file and Caddyfile in a throwaway project, with its own networks and a Caddy of its own. Needs Docker, `curl`, `jq` and `uuidgen`. CI runs it on every pull request and before each publish.
+`deploy/test/run.sh <image>` runs the image with this compose file and Caddyfile in a throwaway project, with its own networks, a Caddy of its own and a second one that answers the two endpoints of GitHub that the login uses. Needs Docker, `curl`, `jq` and `uuidgen`. CI runs it on every pull request and before each publish.

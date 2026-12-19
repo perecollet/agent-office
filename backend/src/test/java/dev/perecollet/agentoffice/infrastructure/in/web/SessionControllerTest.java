@@ -15,6 +15,7 @@ import java.util.UUID;
 
 import dev.perecollet.agentoffice.application.GetOfficeSnapshot;
 import dev.perecollet.agentoffice.application.ListSessions;
+import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.application.SessionNotFoundException;
 import dev.perecollet.agentoffice.application.StreamOffice;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
@@ -25,17 +26,22 @@ import dev.perecollet.agentoffice.domain.model.SessionState;
 import dev.perecollet.agentoffice.domain.model.StoredEvent;
 import dev.perecollet.agentoffice.domain.model.ToolUse;
 import dev.perecollet.agentoffice.domain.port.EventStream;
+import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResult;
 
 @WebMvcTest(SessionController.class)
+@Import(SecurityConfiguration.class)
+@WithMockUser
 class SessionControllerTest {
 
 	private static final Instant TIME = Instant.parse("2026-12-17T10:00:00.123Z");
@@ -52,6 +58,9 @@ class SessionControllerTest {
 
 	@Autowired
 	private MockMvcTester mvc;
+
+	@MockitoBean
+	private LogIn logIn;
 
 	@MockitoBean
 	private ListSessions listSessions;
