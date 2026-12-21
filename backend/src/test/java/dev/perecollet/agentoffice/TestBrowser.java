@@ -9,6 +9,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
+import java.util.Optional;
 import java.util.stream.Collectors;
 
 /** A client with cookies that does not follow redirects, which logs in through the fake GitHub like a browser. */
@@ -36,8 +37,17 @@ class TestBrowser {
 		return send(request(path));
 	}
 
+	/** Sends the CSRF token that the page would read from its cookie. */
 	HttpResponse<String> post(String path) throws IOException, InterruptedException {
-		return send(request(path).POST(HttpRequest.BodyPublishers.noBody()));
+		HttpRequest.Builder post = request(path).POST(HttpRequest.BodyPublishers.noBody());
+		cookie("XSRF-TOKEN").ifPresent(token -> post.header("X-XSRF-TOKEN", token));
+		return send(post);
+	}
+
+	/** The value of a cookie that the browser keeps for the server. */
+	Optional<String> cookie(String name) {
+		return cookies.getCookieStore().getCookies().stream().filter(cookie -> cookie.getName().equals(name))
+			.map(HttpCookie::getValue).findFirst();
 	}
 
 	HttpResponse<String> send(HttpRequest.Builder request) throws IOException, InterruptedException {

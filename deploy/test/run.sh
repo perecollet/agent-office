@@ -55,7 +55,16 @@ login() {
   local state
   rm -f "$jar"
   state=$(member -o /dev/null -D - "$url/oauth2/authorization/github" | tr -d '\r' | sed -n 's/^[Ll]ocation: .*[?&]state=\([^&]*\).*/\1/p')
-  [ -n "$state" ] && [ "$(member -o /dev/null -w '%{http_code}' "$url/login/oauth2/code/github?code=fake&state=$state")" = 302 ]
+  [ -n "$state" ] && [ "$(member -o /dev/null -D "$tmp/login.headers" -w '%{http_code}' "$url/login/oauth2/code/github?code=fake&state=$state")" = 302 ]
+}
+
+# The CSRF token that the page would send back: the XSRF-TOKEN cookie of the jar (Netscape format: name, then value).
+# The cookie is not HttpOnly, so its line has no #HttpOnly_ prefix.
+csrf_token() { awk '$6 == "XSRF-TOKEN" { print $7 }' "$jar"; }
+session_cookie_is_safe() {
+  local cookie
+  cookie=$(tr -d '\r' <"$tmp/login.headers" | grep -i '^set-cookie: JSESSIONID=')
+  [[ "$cookie" == *Secure* && "$cookie" == *HttpOnly* && "$cookie" == *SameSite=Lax* ]]
 }
 
 # The address that the app sends to GitHub as the callback.
@@ -164,6 +173,10 @@ check "the callback sent to GitHub is the public one" test "$(callback_url)" = "
 check "the login with GitHub works" login
 check "/api/me names the user" test "$(member "$url/api/me" | jq -r .login)" = tester
 check "the sessions are served with the login" test "$(events)" -ge 1
+check "the session cookie is Secure, HttpOnly and SameSite=Lax" session_cookie_is_safe
+check "the page has HSTS" test -n "$(header strict-transport-security "$url/")"
+check "the API has HSTS" test -n "$(header strict-transport-security "$url/api/version")"
+check "the logout without the CSRF token answers 403" status_is 403 member -o /dev/null -w '%{http_code}' -X POST "$url/logout"
 
 echo "# Live stream"
 last=$(member "$url/api/sessions/$session/events" | jq '.[-1].sequence')
@@ -176,7 +189,7 @@ post_event "$second" UserPromptSubmit test-api-key >/dev/null
 for _ in $(seq 50); do grep -q "$second" "$tmp/stream.out" && break; sleep 0.1; done
 check "an event reaches an open stream in a few seconds" grep -q "$second" "$tmp/stream.out"
 # The logout before closing the stream is what failed without the async dispatch in the security rules.
-check "the logout answers 204" status_is 204 member -o /dev/null -w '%{http_code}' -X POST "$url/logout"
+check "the logout answers 204" status_is 204 member -o /dev/null -w '%{http_code}' -X POST -H "X-XSRF-TOKEN: $(csrf_token)" "$url/logout"
 kill "$stream" 2>/dev/null
 stream=
 for _ in 1 2 3; do post_event "$(uuid)" UserPromptSubmit test-api-key >/dev/null; sleep 0.3; done

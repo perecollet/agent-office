@@ -25,6 +25,12 @@ spring:
             user-info-uri: https://api.github.com/user
             user-name-attribute: id
 server:
+  servlet:
+    session:
+      timeout: 7d # a login expires after this long without use
+      cookie:
+        http-only: true
+        same-site: lax # not strict: GitHub sends the user back with a navigation from another site
   forward-headers-strategy: native # the app gets plain http from the proxy, but the callback url must be https
 agent-office:
   login:
