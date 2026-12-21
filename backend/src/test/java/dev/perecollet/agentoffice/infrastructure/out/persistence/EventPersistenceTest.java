@@ -2,6 +2,8 @@ package dev.perecollet.agentoffice.infrastructure.out.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -13,6 +15,7 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 import dev.perecollet.agentoffice.IntegrationTest;
+import dev.perecollet.agentoffice.application.ListSessions;
 import dev.perecollet.agentoffice.application.RecordEvent;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
@@ -35,10 +38,15 @@ class EventPersistenceTest {
 
 	private static final Instant TIME = Instant.parse("2026-12-17T10:00:00.123Z");
 
+	private static final Instant RECEIVED = Instant.parse("2026-12-21T08:00:00.123456Z");
+
 	private final OwnerId owner = new OwnerId(UUID.randomUUID());
 
 	@Autowired
 	private RecordEvent recordEvent;
+
+	@Autowired
+	private ListSessions listSessions;
 
 	@Autowired
 	private ProjectRepository projects;
@@ -131,8 +139,10 @@ class EventPersistenceTest {
 
 		recordEvent.execute(owner, event("UserPromptSubmit", TIME.minusMillis(1)));
 
-		assertThat(sessions.findAll(owner)).containsExactly(new Session(new Project(owner, "project"), "session",
-				SessionState.ENDED, TIME.minusMillis(1), TIME));
+		assertThat(sessions.findAll(owner))
+			.usingRecursiveFieldByFieldElementComparatorIgnoringFields("lastEventReceivedAt")
+			.containsExactly(new Session(new Project(owner, "project"), "session", SessionState.ENDED,
+					TIME.minusMillis(1), TIME, null));
 	}
 
 	@Test
@@ -160,19 +170,23 @@ class EventPersistenceTest {
 
 		assertThat(count("projects")).isEqualTo(1);
 		assertThat(count("sessions")).isEqualTo(1);
-		assertThat(sessions.findForUpdate(owner, "session")).contains(new Session(new Project(owner, "project"),
-				"session", SessionState.ENDED, TIME, TIME.plusMillis(1)));
+		assertThat(sessions.findForUpdate(owner, "session")).get()
+			.usingRecursiveComparison()
+			.ignoringFields("lastEventReceivedAt")
+			.isEqualTo(new Session(new Project(owner, "project"), "session", SessionState.ENDED, TIME,
+					TIME.plusMillis(1), null));
 	}
 
 	@Test
 	void creating_what_already_exists_keeps_the_stored_data() {
 		Project project = new Project(owner, "project");
-		Session session = Session.startedBy(event("Stop", TIME), project);
+		Session session = Session.startedBy(event("Stop", TIME), project, RECEIVED);
 		projects.create(project);
 		projects.create(project);
 		sessions.create(session);
 
-		Session second = sessions.create(Session.startedBy(event("Stop", TIME.plusMillis(1)), project));
+		Session second = sessions
+			.create(Session.startedBy(event("Stop", TIME.plusMillis(1)), project, RECEIVED.plusSeconds(1)));
 
 		assertThat(second).isEqualTo(session);
 		assertThat(count("projects")).isEqualTo(1);
@@ -216,6 +230,102 @@ class EventPersistenceTest {
 		assertThat(stored("session")).containsExactlyElementsOf(sent);
 		assertThat(count("sessions")).isEqualTo(1);
 		assertThat(sessions.findForUpdate(owner, "session")).get().extracting(Session::startedAt).isEqualTo(TIME);
+	}
+
+	@Test
+	void stores_the_time_the_server_received_the_event_and_not_when_it_occurred() {
+		recordEvent.execute(owner, event("Stop", TIME));
+
+		assertThat(receivedAt("session")).isBetween(Instant.now().minusSeconds(30), Instant.now().plusSeconds(1));
+		assertThat(sessions.findForUpdate(owner, "session")).get()
+			.extracting(Session::lastEventReceivedAt)
+			.isEqualTo(receivedAt("session"));
+	}
+
+	@Test
+	void lists_an_active_session_and_not_an_ended_one() {
+		recordEvent.execute(owner, event("active", "SessionStart", TIME));
+		recordEvent.execute(owner, event("ended", "SessionStart", TIME));
+		recordEvent.execute(owner, event("ended", "SessionEnd", TIME.plusMillis(1)));
+
+		assertThat(listSessions.execute(owner)).extracting(Session::id).containsExactly("active");
+	}
+
+	@Test
+	void does_not_list_an_idle_session() {
+		recordEvent.execute(owner, event("idle", "SessionStart", TIME));
+		recordEvent.execute(owner, event("busy", "SessionStart", TIME));
+		makeIdle("idle");
+
+		assertThat(listSessions.execute(owner)).extracting(Session::id).containsExactly("busy");
+	}
+
+	@Test
+	void lists_a_session_resumed_after_it_ended() {
+		recordEvent.execute(owner, event("SessionStart", TIME));
+		recordEvent.execute(owner, event("SessionEnd", TIME.plusMillis(1)));
+		assertThat(listSessions.execute(owner)).isEmpty();
+
+		recordEvent.execute(owner, event("SessionStart", TIME.plusMillis(2)));
+
+		assertThat(listSessions.execute(owner)).extracting(Session::id).containsExactly("session");
+	}
+
+	@Test
+	void lists_an_idle_session_again_with_its_next_event() {
+		recordEvent.execute(owner, event("SessionStart", TIME));
+		makeIdle("session");
+		assertThat(listSessions.execute(owner)).isEmpty();
+
+		recordEvent.execute(owner, event("UserPromptSubmit", TIME.plusMillis(1)));
+
+		assertThat(listSessions.execute(owner)).extracting(Session::id).containsExactly("session");
+	}
+
+	@Test
+	void lists_an_idle_session_that_receives_a_late_event_with_an_old_occurred_at() {
+		recordEvent.execute(owner, event("SessionStart", TIME));
+		makeIdle("session");
+
+		recordEvent.execute(owner, event("Stop", TIME.minusSeconds(3600)));
+
+		assertThat(listSessions.execute(owner)).extracting(Session::id).containsExactly("session");
+	}
+
+	@Test
+	void does_not_list_a_session_whose_end_arrived_before_an_older_event() {
+		recordEvent.execute(owner, event("SessionEnd", TIME.plusSeconds(5)));
+		recordEvent.execute(owner, event("UserPromptSubmit", TIME));
+
+		assertThat(listSessions.execute(owner)).isEmpty();
+	}
+
+	@Test
+	void keeps_the_events_of_the_sessions_that_leave_the_list() {
+		HookEvent start = event("ended", "SessionStart", TIME);
+		HookEvent end = event("ended", "SessionEnd", TIME.plusMillis(1));
+		HookEvent idle = event("idle", "SessionStart", TIME);
+		List.of(start, end, idle).forEach(event -> recordEvent.execute(owner, event));
+		makeIdle("idle");
+
+		assertThat(listSessions.execute(owner)).isEmpty();
+		assertThat(events.findBySession(owner, "ended")).extracting(StoredEvent::event).containsExactly(start, end);
+		assertThat(events.findAfter(owner, "ended", 0)).extracting(StoredEvent::event).containsExactly(start, end);
+		assertThat(events.findBySession(owner, "idle")).extracting(StoredEvent::event).containsExactly(idle);
+		assertThat(events.findAfter(owner, "idle", 0)).extracting(StoredEvent::event).containsExactly(idle);
+	}
+
+	private void makeIdle(String sessionId) {
+		Instant old = Instant.now().minus(Duration.ofHours(3));
+		jdbc.update("update sessions set last_event_received_at = ? where owner_id = ? and claude_session_id = ?",
+				Timestamp.from(old), owner.value(), sessionId);
+	}
+
+	private Instant receivedAt(String sessionId) {
+		return jdbc
+			.queryForObject("select last_event_received_at from sessions where owner_id = ? and claude_session_id = ?",
+					Timestamp.class, owner.value(), sessionId)
+			.toInstant();
 	}
 
 	private void addUser(OwnerId user) {

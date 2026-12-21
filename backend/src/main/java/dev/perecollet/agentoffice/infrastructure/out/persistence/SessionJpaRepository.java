@@ -29,12 +29,13 @@ interface SessionJpaRepository extends JpaRepository<SessionEntity, Long> {
 
 	@Modifying
 	@Query(nativeQuery = true, value = """
-			insert into sessions (project_id, owner_id, claude_session_id, state, started_at, ended_at)
-			select id, owner_id, :sessionId, :state, :startedAt, :endedAt
+			insert into sessions (project_id, owner_id, claude_session_id, state, started_at, ended_at,
+			 last_event_received_at)
+			select id, owner_id, :sessionId, :state, :startedAt, :endedAt, :lastEventReceivedAt
 			from projects where owner_id = :ownerId and name = :project
 			on conflict (owner_id, claude_session_id) do nothing
 			""")
 	void insertIfAbsent(UUID ownerId, String project, String sessionId, String state, Instant startedAt,
-			Instant endedAt);
+			Instant endedAt, Instant lastEventReceivedAt);
 
 }

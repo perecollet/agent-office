@@ -75,8 +75,8 @@ class SessionControllerTest {
 	void lists_the_sessions_in_the_given_order() {
 		Project project = new Project(OwnerId.SINGLE, "project");
 		when(listSessions.execute(OwnerId.SINGLE)).thenReturn(
-				List.of(new Session(project, "second", SessionState.ACTIVE, TIME.plusMillis(1), null),
-						new Session(project, "first", SessionState.ENDED, TIME, TIME.plusMillis(1))));
+				List.of(new Session(project, "second", SessionState.ACTIVE, TIME.plusMillis(1), null, TIME),
+						new Session(project, "first", SessionState.ENDED, TIME, TIME.plusMillis(1), TIME)));
 
 		assertThat(mvc.get().uri("/api/sessions")).hasStatusOk().bodyJson().isStrictlyEqualTo("""
 				[{"id": "second", "project": "project", "state": "ACTIVE",
