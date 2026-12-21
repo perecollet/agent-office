@@ -35,7 +35,9 @@
   function hasEnded(list: SessionEvent[]): boolean {
     const latest = (type: string) =>
       Math.max(-Infinity, ...list.filter((e) => e.type === type).map((e) => Date.parse(e.occurred_at)))
-    return latest('SessionEnd') > latest('SessionStart')
+    const end = latest('SessionEnd')
+    // A SessionStart at the same time as the SessionEnd does not reopen the session.
+    return end !== -Infinity && end >= latest('SessionStart')
   }
 
   function label(session: Session): string {
@@ -45,6 +47,7 @@
 
   function select(id: string) {
     selectedId = id
+    // Picking the departed session finds nothing in the list, so viewed keeps the old copy.
     viewed = sessions.find((session) => session.id === id) ?? viewed
   }
 
@@ -110,7 +113,9 @@
     <p role="status">Loading...</p>
   {:else if sessions.length === 0}
     <p role="status">No active sessions</p>
-  {:else if status === 'loading'}
+  {/if}
+
+  {#if !disconnected && sessionsLoaded && selectedId !== null && status === 'loading'}
     <p role="status">Loading events...</p>
   {/if}
 
