@@ -27,7 +27,7 @@ Needs Docker with Compose, the external network `proxy-nw` and a Caddy container
    docker exec caddy caddy reload --config /etc/caddy/Caddyfile
    ```
 
-Do not add `office.perecollet.dev` to the `:2080` listener of Caddy or to the hostnames of the Cloudflare Tunnel. The service is still not ready to be opened to the internet: it has no login page yet, every allowed user sees the same sessions, and there are no security headers.
+Do not add `office.perecollet.dev` to the `:2080` listener of Caddy or to the hostnames of the Cloudflare Tunnel. The service is still not ready to be opened to the internet: it has no login page yet, and every allowed user sees the same sessions.
 
 ## Login with GitHub
 
@@ -42,7 +42,7 @@ The browser logs in with a GitHub OAuth app and keeps a normal server session. T
    - Keep a single login for now. Every allowed user sees the same sessions until each one sees only their own.
    - The list goes by name. If someone changes their login on GitHub, another person can register the old name and get in: update the list when that happens.
 4. There is no login page yet. Open `https://office.perecollet.dev/oauth2/authorization/github` by hand. After the login the page opens, and `/?login=denied` or `/?login=failed` come back if the user is not on the allowlist or the login failed.
-5. Restarting the server closes every session: log in again.
+5. A login expires after 7 days without use, and restarting the server closes every session: log in again.
 
 For local development create a second OAuth app with the callback `http://localhost:8080/login/oauth2/code/github`, and run the backend with its values:
 

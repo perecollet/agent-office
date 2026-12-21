@@ -2,7 +2,6 @@ package dev.perecollet.agentoffice.infrastructure.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
 
 import dev.perecollet.agentoffice.application.GetAppVersion;
@@ -15,17 +14,21 @@ import dev.perecollet.agentoffice.domain.model.AppVersion;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.infrastructure.in.security.LoggedInUser;
 import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
+import jakarta.servlet.http.Cookie;
+import org.assertj.core.api.AssertProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.OAuth2LoginRequestPostProcessor;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.assertj.MockMvcTester;
+import org.springframework.test.web.servlet.assertj.MvcTestResultAssert;
 
 @WebMvcTest(controllers = { IngestController.class, MeController.class, SessionController.class,
 		VersionController.class }, properties = "agent-office.ingest.api-key=" + SecurityConfigurationTest.KEY)
@@ -106,12 +109,50 @@ class SecurityConfigurationTest {
 	@Test
 	void checks_the_csrf_token_of_a_post_before_the_login() {
 		assertThat(mvc.post().uri("/api/sessions")).hasStatus(HttpStatus.FORBIDDEN);
-		assertThat(mvc.post().uri("/api/sessions").with(csrf())).hasStatus(HttpStatus.UNAUTHORIZED);
+		// Not csrf(): it replaces the token repository of the filter, which is shared with the other tests.
+		assertThat(mvc.post().uri("/api/sessions").cookie(new Cookie("XSRF-TOKEN", "abc")).header("X-XSRF-TOKEN", "abc"))
+			.hasStatus(HttpStatus.UNAUTHORIZED);
+	}
+
+	@ParameterizedTest
+	@ValueSource(strings = { "POST", "PUT", "PATCH", "DELETE" })
+	void rejects_a_change_with_a_login_and_without_a_csrf_token(String method) {
+		assertThat(mvc.method(HttpMethod.valueOf(method)).uri("/api/sessions").with(user()))
+			.hasStatus(HttpStatus.FORBIDDEN);
 	}
 
 	@Test
-	void logs_out_with_204_and_without_a_csrf_token() {
-		assertThat(mvc.post().uri("/logout").with(user())).hasStatus(HttpStatus.NO_CONTENT);
+	void logs_out_with_204_only_with_the_csrf_token_of_the_cookie() {
+		assertThat(mvc.post().uri("/logout").with(user())).hasStatus(HttpStatus.FORBIDDEN);
+		assertThat(mvc.post().uri("/logout").with(user()).cookie(new Cookie("XSRF-TOKEN", "abc"))
+			.header("X-XSRF-TOKEN", "abc")).hasStatus(HttpStatus.NO_CONTENT);
+		assertThat(mvc.post().uri("/logout").with(user()).cookie(new Cookie("XSRF-TOKEN", "abc"))
+			.header("X-XSRF-TOKEN", "other")).hasStatus(HttpStatus.FORBIDDEN);
+	}
+
+	@Test
+	void sets_the_security_headers_on_every_kind_of_response() {
+		when(getAppVersion.execute()).thenReturn(new AppVersion("1.2.3"));
+
+		assertHeaders(mvc.get().uri("/api/version"), HttpStatus.OK);
+		assertHeaders(mvc.get().uri("/api/me"), HttpStatus.UNAUTHORIZED);
+		assertHeaders(mvc.get().uri("/api/sessions").with(user()), HttpStatus.OK);
+		assertHeaders(mvc.post().uri("/api/ingest").header("X-API-Key", KEY).contentType(MediaType.APPLICATION_JSON)
+			.content(EVENT), HttpStatus.ACCEPTED);
+	}
+
+	@Test
+	void sends_hsts_only_over_https() {
+		assertThat(mvc.get().uri("/api/me").secure(true)).headers().containsHeader("Strict-Transport-Security");
+		assertThat(mvc.get().uri("/api/me")).headers().doesNotContainHeader("Strict-Transport-Security");
+	}
+
+	private static void assertHeaders(AssertProvider<MvcTestResultAssert> request, HttpStatus status) {
+		assertThat(request).hasStatus(status).headers()
+			.hasValue("Content-Security-Policy",
+					"default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'")
+			.hasValue("X-Content-Type-Options", "nosniff").hasValue("Referrer-Policy", "same-origin")
+			.hasHeaderSatisfying("Cache-Control", values -> assertThat(values).anyMatch(value -> value.contains("no-store")));
 	}
 
 	private static OAuth2LoginRequestPostProcessor user() {
