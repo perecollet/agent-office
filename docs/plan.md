@@ -14,7 +14,7 @@ agent-office es un panel web que muestra en directo lo que hace Claude Code, com
 | Tiempo real | SSE (Server-Sent Events) del servidor al navegador |
 | Front | Svelte + Vite (sin SvelteKit), compilado y servido como estático por Spring |
 | Estilo | Oficina isométrica tipo Habbo, sprites propios en código, 2 direcciones, asientos fijos, pasillos fijos |
-| Vistas | Una oficina por sesión con selector; aviso amarillo si otra sesión pide permiso. Pestaña de métricas aparte |
+| Vistas | Una oficina por sesión con selector, que solo muestra las sesiones activas; aviso amarillo si otra sesión pide permiso. Pestaña de métricas aparte |
 | Origen de datos | Hooks globales de Claude Code (`~/.claude/settings.json`), asíncronos, con lista de proyectos excluidos |
 | Privacidad | Resumen recortado: ruta y comando truncados a \~200 caracteres; nunca contenido de archivos ni prompts completos |
 | Proyecto | Nombre del repo git (remote origin); si no hay git, nombre de la carpeta |
@@ -84,7 +84,7 @@ docs/adr/            decisiones de arquitectura
 | SubagentStop | El agente pasa por el despacho y vuelve a la cafetería. Con `agent_type` vacío se ignora: es un agente interno de Claude Code, sin SubagentStart |
 | PreCompact | Suma una compactación |
 | Stop | El orquestador queda esperando tu siguiente mensaje |
-| SessionEnd | La oficina se cierra y pasa al histórico |
+| SessionEnd | La oficina se cierra y sale del selector; si se está viendo, sigue en pantalla hasta elegir otra. Sus eventos se guardan para las métricas |
 
 ## Flujo de trabajo con Claude Code
 
@@ -177,8 +177,9 @@ Demo: entras con GitHub, generas tu API key y los hooks envían con ella. Un usu
 | 2.5 | Login page and API key screen | frontend | normal |
 | 2.6 | Fix the browser cache keeping an old version of the page | backend | normal |
 | 2.7 | Hide sessions that only have a `SessionEnd` event | backend | normal |
+| 2.8 | Show only the active sessions in the session selector | backend, frontend | normal |
 
-Las 2.6 y 2.7 son fallos encontrados en la revisión del hito 1 y no dependen de ninguna otra. Orden: 2.6 y 2.7, 2.1, 2.4, 2.2, 2.3 y 2.5. La 2.4 va antes que la 2.2 porque crear y revocar keys necesita el token CSRF.
+Las 2.6 y 2.7 son fallos encontrados en la revisión del hito 1 y no dependen de ninguna otra. La 2.8 tampoco: una sesión es activa si no ha terminado y ha recibido algún evento en las últimas 2 horas, porque algunas nunca reciben su `SessionEnd`. Orden: 2.6 y 2.7, 2.1, 2.8, 2.4, 2.2, 2.3 y 2.5. La 2.4 va antes que la 2.2 porque crear y revocar keys necesita el token CSRF.
 
 ### Hito 3 — Estado de la oficina (empieza el modo autónomo)
 
@@ -237,6 +238,7 @@ El mayor riesgo es el formato real de los hooks: por eso el hito 1 captura paylo
 | Las herramientas usadas dentro de un subagente podrían no traer `agent_id` | Resuelto: los fixtures confirman que traen `agent_id` y `agent_type` (Claude Code 2.1.351) | Validado en el hito 1 |
 | Los tokens no vienen en los hooks | El hook los lee del transcript local; el coste se marca como estimado | Hito 5 |
 | Remote Control desde el móvil | Los hooks se disparan en una sesión de Remote Control. Falta confirmarlo desde el móvil y para SessionStart, SessionEnd, Notification y PreCompact | Hito 1 (parcial) |
+| Sesiones que nunca reciben su `SessionEnd` se quedan activas para siempre | Una sesión sin eventos en 2 horas deja de contar como activa en el selector | Hito 2 (2.8) |
 | `claude -p` puede terminar antes de enviar su último `Stop` | El estado no puede depender solo de `Stop`: SessionEnd también cierra el turno | Hito 3 |
 | Portátil fuera de casa sin WireGuard: eventos perdidos | v1 lo asume; v2 puede guardar eventos en local y reenviarlos | Hito 1 (documentar) |
 | Consumo del plan Pro | Implementer y reviewer con Sonnet, revisión con Opus solo al cerrar cada hito, `/loop` solo mientras trabajas | Hito 1 (primera prueba con la 1.5) |
