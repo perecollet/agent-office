@@ -35,14 +35,17 @@ class SessionEntity {
 
 	Instant endedAt;
 
+	Instant lastEventReceivedAt;
+
 	void update(Session session) {
 		state = session.state();
 		startedAt = session.startedAt();
 		endedAt = session.endedAt();
+		lastEventReceivedAt = session.lastEventReceivedAt();
 	}
 
 	Session toDomain() {
-		return new Session(project.toDomain(), claudeSessionId, state, startedAt, endedAt);
+		return new Session(project.toDomain(), claudeSessionId, state, startedAt, endedAt, lastEventReceivedAt);
 	}
 
 }

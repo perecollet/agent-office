@@ -40,3 +40,5 @@ agent-office:
     max-body-size: 64KB # a bigger body gets 413 without being read in full
   stream:
     keep-alive: 15s # lower than the idle timeout of any proxy in front
+  sessions:
+    idle-limit: 2h # measured from when the server received the last event

@@ -41,7 +41,7 @@ class JpaSessionRepository implements SessionRepository {
 	public Session create(Session session) {
 		Project project = session.project();
 		sessions.insertIfAbsent(project.owner().value(), project.name(), session.id(), session.state().name(),
-				session.startedAt(), session.endedAt());
+				session.startedAt(), session.endedAt(), session.lastEventReceivedAt());
 		return findForUpdate(project.owner(), session.id()).orElseThrow();
 	}
 
