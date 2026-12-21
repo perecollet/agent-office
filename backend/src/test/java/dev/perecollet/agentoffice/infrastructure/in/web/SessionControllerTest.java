@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import dev.perecollet.agentoffice.application.AuthenticateApiKey;
 import dev.perecollet.agentoffice.application.GetOfficeSnapshot;
 import dev.perecollet.agentoffice.application.ListSessions;
 import dev.perecollet.agentoffice.application.LogIn;
@@ -61,6 +62,9 @@ class SessionControllerTest {
 
 	@MockitoBean
 	private LogIn logIn;
+
+	@MockitoBean
+	private AuthenticateApiKey authenticateApiKey;
 
 	@MockitoBean
 	private ListSessions listSessions;

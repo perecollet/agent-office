@@ -66,6 +66,24 @@ class UserPersistenceTest {
 	}
 
 	@Test
+	void finds_a_user_by_its_id() {
+		User alice = users.create(new User(new OwnerId(UUID.randomUUID()), GITHUB_IDS.incrementAndGet(), "alice"));
+
+		assertThat(users.findById(alice.id())).contains(alice);
+		assertThat(users.findById(new OwnerId(UUID.randomUUID()))).isEmpty();
+	}
+
+	@Test
+	void the_first_owner_is_not_a_user_until_somebody_claims_it() {
+		assertThat(users.findById(OwnerId.SINGLE)).isEmpty();
+
+		long githubId = GITHUB_IDS.incrementAndGet();
+		users.claimSingleOwner(githubId, "alice");
+
+		assertThat(users.findById(OwnerId.SINGLE)).contains(new User(OwnerId.SINGLE, githubId, "alice"));
+	}
+
+	@Test
 	void creating_a_github_id_that_exists_returns_the_stored_user() {
 		long githubId = GITHUB_IDS.incrementAndGet();
 		User first = users.create(new User(new OwnerId(UUID.randomUUID()), githubId, "alice"));

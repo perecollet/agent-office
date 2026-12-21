@@ -25,6 +25,11 @@ class JpaUserRepository implements UserRepository {
 	}
 
 	@Override
+	public Optional<User> findById(OwnerId id) {
+		throw new UnsupportedOperationException("Not implemented: #33");
+	}
+
+	@Override
 	public boolean claimSingleOwner(long githubId, String login) {
 		return users.claim(OwnerId.SINGLE.value(), githubId, login) == 1;
 	}

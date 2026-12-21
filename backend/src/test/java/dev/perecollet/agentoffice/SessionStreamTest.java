@@ -17,14 +17,17 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.stream.StreamSupport;
 
+import dev.perecollet.agentoffice.domain.model.OwnerId;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -43,14 +46,22 @@ class SessionStreamTest {
 
 	private TestBrowser browser;
 
+	@Autowired
+	private JdbcTemplate jdbc;
+
 	private HttpClient http;
 
+	private String apiKey;
+
+	/** The sessions are still read with the owner of the first login, so this user takes it. */
 	@BeforeEach
-	void log_in() throws Exception {
+	void log_in_as_the_first_user_and_create_a_key() throws Exception {
+		jdbc.update("update users set github_id = null, login = null where id = ?", OwnerId.SINGLE.value());
 		browser = new TestBrowser(port);
 		http = browser.http();
 		assertThat(browser.login(ThreadLocalRandom.current().nextLong(1_000_000_000_000L, Long.MAX_VALUE) + ".alice")
 			.statusCode()).isEqualTo(302);
+		apiKey = browser.createApiKey();
 	}
 
 	@AfterEach
@@ -121,7 +132,7 @@ class SessionStreamTest {
 		String id = UUID.randomUUID().toString();
 		String body = json.createObjectNode().put("event_id", id).put("occurred_at", occurredAt)
 			.put("project", "project").put("session_id", sessionId).put("hook_event_name", "Stop").toString();
-		HttpRequest request = request("/api/ingest").header("X-API-Key", IntegrationTest.API_KEY)
+		HttpRequest request = request("/api/ingest").header("X-API-Key", apiKey)
 			.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
 		assertThat(http.send(request, BodyHandlers.discarding()).statusCode()).isEqualTo(202);
 		return id;

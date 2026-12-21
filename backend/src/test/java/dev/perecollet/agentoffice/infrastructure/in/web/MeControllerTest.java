@@ -3,6 +3,7 @@ package dev.perecollet.agentoffice.infrastructure.in.web;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
 
+import dev.perecollet.agentoffice.application.AuthenticateApiKey;
 import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.infrastructure.in.security.LoggedInUser;
@@ -24,6 +25,9 @@ class MeControllerTest {
 
 	@MockitoBean
 	private LogIn logIn;
+
+	@MockitoBean
+	private AuthenticateApiKey authenticateApiKey;
 
 	@Test
 	void returns_the_github_login_of_the_current_user() {

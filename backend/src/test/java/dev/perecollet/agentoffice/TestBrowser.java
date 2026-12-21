@@ -12,6 +12,8 @@ import java.net.http.HttpResponse.BodyHandlers;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
+import tools.jackson.databind.json.JsonMapper;
+
 /** A client with cookies that does not follow redirects, which logs in through the fake GitHub like a browser. */
 class TestBrowser {
 
@@ -42,6 +44,18 @@ class TestBrowser {
 		HttpRequest.Builder post = request(path).POST(HttpRequest.BodyPublishers.noBody());
 		cookie("XSRF-TOKEN").ifPresent(token -> post.header("X-XSRF-TOKEN", token));
 		return send(post);
+	}
+
+	/** Creates an API key for the logged in user and returns it, which is the only time that the server shows it. */
+	String createApiKey() throws IOException, InterruptedException {
+		if (cookie("XSRF-TOKEN").isEmpty()) {
+			get("/api/me"); // any request without the cookie gets one
+		}
+		HttpResponse<String> created = post("/api/keys");
+		if (created.statusCode() != 201) {
+			throw new IllegalStateException("The key was not created: " + created.statusCode());
+		}
+		return new JsonMapper().readTree(created.body()).get("key").asString();
 	}
 
 	/** The value of a cookie that the browser keeps for the server. */

@@ -16,7 +16,7 @@ session=$(uuid)
 jar=$tmp/cookies
 
 export TEST_IMAGE=$image TEST_CADDYFILE=$tmp/Caddyfile TEST_GITHUB_CADDYFILE=$deploy/test/fake-github.Caddyfile
-export AGENT_OFFICE_DB_PASSWORD=test-db-password AGENT_OFFICE_API_KEY=test-api-key
+export AGENT_OFFICE_DB_PASSWORD=test-db-password
 export AGENT_OFFICE_GITHUB_CLIENT_ID=test-client-id AGENT_OFFICE_GITHUB_CLIENT_SECRET=test-client-secret
 export AGENT_OFFICE_ALLOWED_LOGINS=tester # the user that the fake GitHub returns
 
@@ -70,13 +70,15 @@ session_cookie_is_safe() {
 # The address that the app sends to GitHub as the callback.
 callback_url() { office -o /dev/null -D - "$url/oauth2/authorization/github" | tr -d '\r' | sed -n 's/^[Ll]ocation: .*[?&]redirect_uri=\([^&]*\).*/\1/p'; }
 
-post_event() { # event_id, event name, optional API key
+post_event() { # event_id, event name, optional API key (an unknown one is sent as it is)
   jq -n --arg id "$1" --arg name "$2" --arg session "$session" \
     '{event_id: $id, occurred_at: (now | floor | todate | sub("Z$"; ".000Z")), project: "deploy-test", session_id: $session, hook_event_name: $name}' |
     office -o /dev/null -D "$tmp/ingest.headers" -w '%{http_code}' -H 'Content-Type: application/json' ${3:+-H "X-API-Key: $3"} --data @- "$url/api/ingest"
 }
 
 status_is() { [ "$("${@:2}")" = "$1" ]; }
+# The keys belong to the users now: the compose file has no static key.
+has_no_static_key() { ! compose config 2>&1 | grep -q AGENT_OFFICE_API_KEY; }
 requires() { local out; out=$(unset "$1"; compose config 2>&1) && return 1; grep -q "$1" <<<"$out"; }
 # Docker ignores ports on an internal network, so the compose file is checked as well as the container.
 has_no_ports() { compose config --format json | jq -e --arg s "$1" '.services[$s].ports == null'; }
@@ -134,7 +136,7 @@ check "has no secrets or database settings of its own" no_settings
 check "has no .env file" no_env_file
 
 echo "# Compose"
-check "needs the API key" requires AGENT_OFFICE_API_KEY
+check "has no static API key" has_no_static_key
 check "needs the database password" requires AGENT_OFFICE_DB_PASSWORD
 check "needs the client id of GitHub" requires AGENT_OFFICE_GITHUB_CLIENT_ID
 check "needs the client secret of GitHub" requires AGENT_OFFICE_GITHUB_CLIENT_SECRET
@@ -163,20 +165,27 @@ check "a missing asset answers 404 and is not cached" is_missing_and_not_cached 
 check "/api/version answers 200" status_is 200 office -o /dev/null -w '%{http_code}' "$url/api/version"
 check "an address that is not allowed gets 403" bash -c "docker run --rm --network $proxy_network --entrypoint wget caddy:2-alpine \
   --no-check-certificate -S -O /dev/null https://$host/ 2>&1 | grep -q 'HTTP/1.1 403'"
-check "ingest without a key answers 401" status_is 401 post_event "$(uuid)" SessionStart
-check "ingest with the key answers 202" status_is 202 post_event "$(uuid)" SessionStart test-api-key
-check "ingest with the key sets no cookie" ingest_sets_no_cookie
 
 echo "# Login"
 check "the sessions need a login" status_is 401 office -o /dev/null -w '%{http_code}' "$url/api/sessions/$session/events"
 check "the callback sent to GitHub is the public one" test "$(callback_url)" = "https://$host/login/oauth2/code/github"
 check "the login with GitHub works" login
 check "/api/me names the user" test "$(member "$url/api/me" | jq -r .login)" = tester
-check "the sessions are served with the login" test "$(events)" -ge 1
 check "the session cookie is Secure, HttpOnly and SameSite=Lax" session_cookie_is_safe
 check "the page has HSTS" test -n "$(header strict-transport-security "$url/")"
 check "the API has HSTS" test -n "$(header strict-transport-security "$url/api/version")"
 check "the logout without the CSRF token answers 403" status_is 403 member -o /dev/null -w '%{http_code}' -X POST "$url/logout"
+
+echo "# API key"
+created=$(member -X POST -H "X-XSRF-TOKEN: $(csrf_token)" "$url/api/keys")
+key=$(jq -r .key <<<"$created")
+key_id=$(jq -r .id <<<"$created")
+check "a key is created through the API" bash -c '[[ "$1" == ao_* ]]' _ "$key"
+check "ingest without a key answers 401" status_is 401 post_event "$(uuid)" SessionStart
+check "ingest with an unknown key answers 401" status_is 401 post_event "$(uuid)" SessionStart ao_not-a-key-of-any-user-0123456789ABCDEFGHI
+check "ingest with the key answers 202" status_is 202 post_event "$(uuid)" SessionStart "$key"
+check "ingest with the key sets no cookie" ingest_sets_no_cookie
+check "the sessions are served with the login" test "$(events)" -ge 1
 
 echo "# Live stream"
 last=$(member "$url/api/sessions/$session/events" | jq '.[-1].sequence')
@@ -184,7 +193,7 @@ member -N --max-time 30 "$url/api/sessions/$session/stream?after=$last" >"$tmp/s
 stream=$!
 sleep 2
 second=$(uuid)
-post_event "$second" UserPromptSubmit test-api-key >/dev/null
+post_event "$second" UserPromptSubmit "$key" >/dev/null
 # Arriving in 5 seconds rules out a buffer that the 15 second keep-alive would hide.
 for _ in $(seq 50); do grep -q "$second" "$tmp/stream.out" && break; sleep 0.1; done
 check "an event reaches an open stream in a few seconds" grep -q "$second" "$tmp/stream.out"
@@ -192,7 +201,7 @@ check "an event reaches an open stream in a few seconds" grep -q "$second" "$tmp
 check "the logout answers 204" status_is 204 member -o /dev/null -w '%{http_code}' -X POST -H "X-XSRF-TOKEN: $(csrf_token)" "$url/logout"
 kill "$stream" 2>/dev/null
 stream=
-for _ in 1 2 3; do post_event "$(uuid)" UserPromptSubmit test-api-key >/dev/null; sleep 0.3; done
+for _ in 1 2 3; do post_event "$(uuid)" UserPromptSubmit "$key" >/dev/null; sleep 0.3; done
 check "closing the stream leaves no security errors in the log" no_security_errors
 
 echo "# Data"
@@ -202,6 +211,11 @@ compose down >/dev/null 2>&1
 check "the stack starts again after down" start
 login
 check "the events are still there after down and up" test "$(events)" = "$before" -a "$before" -ge 2
+check "the key still works after down and up" status_is 202 post_event "$(uuid)" UserPromptSubmit "$key"
+
+echo "# Revoking"
+check "revoking the key answers 204" status_is 204 member -o /dev/null -w '%{http_code}' -X DELETE -H "X-XSRF-TOKEN: $(csrf_token)" "$url/api/keys/$key_id"
+check "a revoked key gets 401" status_is 401 post_event "$(uuid)" UserPromptSubmit "$key"
 
 echo
 if [ "$failures" -gt 0 ]; then echo "$failures checks failed"; exit 1; fi

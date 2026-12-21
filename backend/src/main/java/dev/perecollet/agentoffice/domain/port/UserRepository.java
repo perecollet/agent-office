@@ -10,6 +10,9 @@ public interface UserRepository {
 
 	Optional<User> findByGithubId(long githubId);
 
+	/** Empty for {@link OwnerId#SINGLE} while nobody has claimed it. */
+	Optional<User> findById(OwnerId id);
+
 	/** Makes this GitHub user the owner {@link OwnerId#SINGLE}. Returns false if someone has claimed it already. */
 	boolean claimSingleOwner(long githubId, String login);
 

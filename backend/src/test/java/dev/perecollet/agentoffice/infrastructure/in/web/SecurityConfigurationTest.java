@@ -1,14 +1,21 @@
 package dev.perecollet.agentoffice.infrastructure.in.web;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.oauth2Login;
 
+import java.util.Optional;
+
+import dev.perecollet.agentoffice.application.AuthenticateApiKey;
+import dev.perecollet.agentoffice.application.CreateApiKey;
 import dev.perecollet.agentoffice.application.GetAppVersion;
 import dev.perecollet.agentoffice.application.GetOfficeSnapshot;
+import dev.perecollet.agentoffice.application.ListApiKeys;
 import dev.perecollet.agentoffice.application.ListSessions;
 import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.application.RecordEvent;
+import dev.perecollet.agentoffice.application.RevokeApiKey;
 import dev.perecollet.agentoffice.application.StreamOffice;
 import dev.perecollet.agentoffice.domain.model.AppVersion;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
@@ -16,6 +23,7 @@ import dev.perecollet.agentoffice.infrastructure.in.security.LoggedInUser;
 import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
 import jakarta.servlet.http.Cookie;
 import org.assertj.core.api.AssertProvider;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -31,11 +39,11 @@ import org.springframework.test.web.servlet.assertj.MockMvcTester;
 import org.springframework.test.web.servlet.assertj.MvcTestResultAssert;
 
 @WebMvcTest(controllers = { IngestController.class, MeController.class, SessionController.class,
-		VersionController.class }, properties = "agent-office.ingest.api-key=" + SecurityConfigurationTest.KEY)
+		VersionController.class, ApiKeyController.class })
 @Import(SecurityConfiguration.class)
 class SecurityConfigurationTest {
 
-	static final String KEY = "the-expected-key";
+	static final String KEY = "ao_the-expected-key";
 
 	private static final String EVENT = """
 			{"event_id": "0b5a1c1e-6f0e-4d55-9a53-0c8f4f3c2a11", "hook_event_name": "Stop",
@@ -62,6 +70,23 @@ class SecurityConfigurationTest {
 	@MockitoBean
 	private GetAppVersion getAppVersion;
 
+	@MockitoBean
+	private AuthenticateApiKey authenticateApiKey;
+
+	@MockitoBean
+	private CreateApiKey createApiKey;
+
+	@MockitoBean
+	private ListApiKeys listApiKeys;
+
+	@MockitoBean
+	private RevokeApiKey revokeApiKey;
+
+	@BeforeEach
+	void accept_the_key() {
+		when(authenticateApiKey.execute(KEY)).thenReturn(Optional.of(OwnerId.SINGLE));
+	}
+
 	@Test
 	void serves_the_page_and_the_version_without_a_login() {
 		when(getAppVersion.execute()).thenReturn(new AppVersion("1.2.3"));
@@ -74,7 +99,7 @@ class SecurityConfigurationTest {
 	}
 
 	@ParameterizedTest
-	@ValueSource(strings = { "/api/me", "/api/sessions", "/api/sessions/session/events",
+	@ValueSource(strings = { "/api/me", "/api/keys", "/api/sessions", "/api/sessions/session/events",
 			"/api/sessions/session/stream", "/api/nothing", "/nothing", "/login", "/actuator/health" })
 	void answers_401_and_never_redirects_a_request_without_a_login(String path) {
 		assertThat(mvc.get().uri(path).accept(MediaType.TEXT_HTML)).hasStatus(HttpStatus.UNAUTHORIZED)
@@ -101,9 +126,12 @@ class SecurityConfigurationTest {
 
 	@Test
 	void does_not_let_the_key_read_anything() {
-		for (String path : new String[] { "/api/me", "/api/sessions", "/api/sessions/session/events" }) {
+		for (String path : new String[] { "/api/me", "/api/keys", "/api/sessions", "/api/sessions/session/events" }) {
 			assertThat(mvc.get().uri(path).header("X-API-Key", KEY)).as(path).hasStatus(HttpStatus.UNAUTHORIZED);
 		}
+		assertThat(mvc.post().uri("/api/keys").header("X-API-Key", KEY).cookie(new Cookie("XSRF-TOKEN", "abc"))
+			.header("X-XSRF-TOKEN", "abc")).hasStatus(HttpStatus.UNAUTHORIZED);
+		verifyNoInteractions(createApiKey, listApiKeys, revokeApiKey);
 	}
 
 	@Test

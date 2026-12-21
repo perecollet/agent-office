@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -13,15 +14,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Stream;
 
+import dev.perecollet.agentoffice.application.AuthenticateApiKey;
 import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.application.RecordEvent;
 import dev.perecollet.agentoffice.domain.model.HookEvent;
 import dev.perecollet.agentoffice.domain.model.OwnerId;
 import dev.perecollet.agentoffice.domain.model.ToolUse;
 import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,12 +45,14 @@ import org.springframework.test.web.servlet.assertj.MvcTestResult;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
-@WebMvcTest(controllers = IngestController.class, properties = "agent-office.ingest.api-key=" + IngestControllerTest.KEY)
+@WebMvcTest(controllers = IngestController.class)
 @Import(SecurityConfiguration.class)
 @ExtendWith(OutputCaptureExtension.class)
 class IngestControllerTest {
 
-	static final String KEY = "the-expected-key";
+	static final String KEY = "ao_the-expected-key";
+
+	private static final OwnerId OWNER = new OwnerId(UUID.randomUUID());
 
 	private static final Path FIXTURES = Path.of("../hooks/fixtures");
 	private static final String EVENT_ID = "0b5a1c1e-6f0e-4d55-9a53-0c8f4f3c2a11";
@@ -62,6 +68,14 @@ class IngestControllerTest {
 
 	@MockitoBean
 	private LogIn logIn;
+
+	@MockitoBean
+	private AuthenticateApiKey authenticateApiKey;
+
+	@BeforeEach
+	void accept_the_key_of_the_owner() {
+		when(authenticateApiKey.execute(KEY)).thenReturn(Optional.of(OWNER));
+	}
 
 	@ParameterizedTest
 	@MethodSource("fixtures")
@@ -158,7 +172,7 @@ class IngestControllerTest {
 	@Test
 	void accepts_a_body_of_exactly_the_limit_and_rejects_one_byte_more(CapturedOutput output) {
 		assertThat(post(paddedTo(65536, "Stop.json"), KEY)).hasStatus(HttpStatus.ACCEPTED);
-		verify(recordEvent).execute(eq(OwnerId.SINGLE), any(HookEvent.class));
+		verify(recordEvent).execute(eq(OWNER), any(HookEvent.class));
 		clearInvocations(recordEvent);
 
 		assertThat(post(paddedTo(65537, "Stop.json"), KEY)).hasStatus(HttpStatus.PAYLOAD_TOO_LARGE).body().isEmpty();
@@ -220,7 +234,7 @@ class IngestControllerTest {
 
 	private HookEvent recorded() {
 		ArgumentCaptor<HookEvent> event = ArgumentCaptor.forClass(HookEvent.class);
-		verify(recordEvent).execute(eq(OwnerId.SINGLE), event.capture());
+		verify(recordEvent).execute(eq(OWNER), event.capture());
 		return event.getValue();
 	}
 

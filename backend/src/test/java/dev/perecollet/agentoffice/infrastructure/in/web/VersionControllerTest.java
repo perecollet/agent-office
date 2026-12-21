@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import dev.perecollet.agentoffice.application.GetAppVersion;
+import dev.perecollet.agentoffice.application.AuthenticateApiKey;
 import dev.perecollet.agentoffice.application.LogIn;
 import dev.perecollet.agentoffice.domain.model.AppVersion;
 import dev.perecollet.agentoffice.infrastructure.in.security.SecurityConfiguration;
@@ -26,6 +27,9 @@ class VersionControllerTest {
 
 	@MockitoBean
 	private LogIn logIn;
+
+	@MockitoBean
+	private AuthenticateApiKey authenticateApiKey;
 
 	@Test
 	void returns_the_version_as_json() {

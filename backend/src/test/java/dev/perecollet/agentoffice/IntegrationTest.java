@@ -17,14 +17,11 @@ import org.springframework.context.annotation.Import;
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest(webEnvironment = WebEnvironment.RANDOM_PORT,
-		properties = { "agent-office.ingest.api-key=" + IntegrationTest.API_KEY,
-				"spring.web.resources.static-locations=classpath:/test-static/",
+		properties = { "spring.web.resources.static-locations=classpath:/test-static/",
 				"agent-office.login.allowed=" + IntegrationTest.ALLOWED_LOGINS })
 @AutoConfigureMockMvc
 @Import({ TestcontainersConfiguration.class, FakeGithub.class })
 public @interface IntegrationTest {
-
-	String API_KEY = "test-key";
 
 	/** Written in mixed case and with spaces, because the list ignores both. */
 	String ALLOWED_LOGINS = "Alice, bob";
